@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import os
 import re
 import shutil
@@ -12,6 +13,81 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
+
+NF_NORM_VERSION = "trackb_dna_v1"
+
+_DNA_RC_TABLE = str.maketrans(
+    "ACGTUacgtuRYSWKMBDHVryswkmbdhv",
+    "TGCAAtgcaaYRSWMKVHDByrswmkvhdb",
+)
+_RNA_RC_TABLE = str.maketrans(
+    "ACGTUacgtuRYSWKMBDHVryswkmbdhv",
+    "UGCAAugcaaYRSWMKVHDByrswmkvhdb",
+)
+
+
+def revcomp_iupac(seq: str, rna: bool = False) -> str:
+    """Reverse-complement a nucleotide string with complete IUPAC support, preserving gaps and case."""
+    tbl = _RNA_RC_TABLE if rna else _DNA_RC_TABLE
+    return seq.translate(tbl)[::-1]
+
+
+def resolve_relative_strand(
+    qstart: int,
+    qend: int,
+    tstart: int,
+    tend: int,
+    explicit_strand: Optional[str] = None,
+) -> bool:
+    """Return True if target hit is on opposite strand relative to query (+): (qs > qe) XOR (ts > te).
+
+    For single-point endpoints (qstart == qend or tstart == tend), requires explicit_strand ('+' or '-')
+    instead of silently defaulting to forward strand.
+    """
+    if qstart == qend or tstart == tend:
+        if explicit_strand == "+":
+            return False
+        if explicit_strand == "-":
+            return True
+        raise ValueError(
+            f"Ambiguous single-point orientation (q={qstart}..{qend}, t={tstart}..{tend}) "
+            "without explicit_strand ('+' or '-')"
+        )
+    return (qstart > qend) ^ (tstart > tend)
+
+
+def normalize_afa_records_for_fastnf(recs: Sequence[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    """Normalize aligned AFA records to DNA+N alphabet for fastNf (avoids U colliding with gap code 0).
+
+    Contract (trackb_dna_v1):
+      - U/u -> T, canonical A/C/G/T uppercased
+      - Gap symbols '-', '.', '~' -> '-'
+      - Any other non-gap IUPAC symbol -> 'N' (code 12 in fastNf, distinct from gap code 0)
+    """
+    out: List[Tuple[str, str]] = []
+    for h, s in recs:
+        chars: List[str] = []
+        for ch in s:
+            if ch in ("-", ".", "~"):
+                chars.append("-")
+            else:
+                u = ch.upper()
+                if u == "U":
+                    chars.append("T")
+                elif u in ("A", "C", "G", "T"):
+                    chars.append(u)
+                else:
+                    chars.append("N")
+        out.append((h, "".join(chars)))
+    return out
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def norm_acc(header: str) -> str:
@@ -141,6 +217,37 @@ def run_fast_nf_text(fastnf_bin: str, afa_text: str) -> float:
         return run_fast_nf(fastnf_bin, p)
     finally:
         p.unlink(missing_ok=True)
+
+
+def run_fast_nf_normalized(
+    fastnf_bin: str,
+    afa_path: Path,
+    extra_args: Sequence[str] = (),
+) -> Tuple[float, float, Dict[str, object]]:
+    """Score Track B AFA using a DNA-normalized temporary copy while preserving RNA output.
+
+    Returns (nf_dna_raw, nf_legacy_raw, meta) with full floating-point precision (no rounding).
+    """
+    legacy_raw = run_fast_nf(fastnf_bin, afa_path, extra_args=extra_args)
+    recs = parse_fasta(afa_path)
+    norm_recs = normalize_afa_records_for_fastnf(recs)
+    with tempfile.NamedTemporaryFile("w", suffix=".dna.afa", delete=False) as tf:
+        for h, s in norm_recs:
+            tf.write(f">{h}\n{s}\n")
+        tmp_p = Path(tf.name)
+    try:
+        dna_raw = run_fast_nf(fastnf_bin, tmp_p, extra_args=extra_args)
+    finally:
+        tmp_p.unlink(missing_ok=True)
+    bin_p = Path(fastnf_bin)
+    meta: Dict[str, object] = {
+        "norm_version": NF_NORM_VERSION,
+        "fastnf_bin": str(bin_p),
+        "fastnf_bin_sha256": sha256_file(bin_p) if bin_p.exists() else None,
+        "fastNf_raw": dna_raw,
+        "fastNf_legacy_raw": legacy_raw,
+    }
+    return dna_raw, legacy_raw, meta
 
 
 @dataclass

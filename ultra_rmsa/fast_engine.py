@@ -8,8 +8,9 @@ import shutil
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from .config import DatabaseConfig, FastConfig, ToolPaths
 from .ss_prior import compute_ss
@@ -18,9 +19,33 @@ from .utils import (
     afa_to_a3m_records,
     norm_acc,
     parse_fasta,
-    run_fast_nf,
+    resolve_relative_strand,
+    revcomp_iupac,
+    run_fast_nf_normalized,
     write_fasta,
 )
+
+
+@dataclass(frozen=True)
+class HitRecord:
+    """Directed Riboseek alignment hit retaining both query and target oriented endpoints."""
+
+    acc: str
+    qstart: int
+    qend: int
+    tstart: int
+    tend: int
+    evalue: float
+    bits: float = 0.0
+    fident: float = 0.0
+    alnlen: int = 0
+    explicit_strand: Optional[str] = None
+
+    @property
+    def rel_rev(self) -> bool:
+        return resolve_relative_strand(
+            self.qstart, self.qend, self.tstart, self.tend, explicit_strand=self.explicit_strand
+        )
 
 
 def _find_a3m_by_seq(a3m_dir: Path, q_seq: str) -> Tuple[Optional[Path], List[Tuple[str, str]]]:
@@ -34,93 +59,135 @@ def _find_a3m_by_seq(a3m_dir: Path, q_seq: str) -> Tuple[Optional[Path], List[Tu
     return None, []
 
 
-def _parse_hits_tsv(tsv_path: Path, query_name: str) -> List[Tuple[str, int, int, float]]:
-    """Return deduplicated (target_acc, tstart, tend, evalue) preserving best hit per target."""
-    out: List[Tuple[str, int, int, float]] = []
-    seen = set()
+def _parse_hits_tsv(
+    tsv_path: Path,
+    query_name: str,
+    dedup_target: bool = True,
+) -> List[HitRecord]:
+    """Parse 10-column Riboseek hits TSV retaining directed (qstart, qend, tstart, tend).
+
+    Expected column order:
+      query, target, fident, alnlen, evalue, bits, qstart, qend, tstart, tend [, strand]
+    Applies deterministic tie-breaking by (evalue, -bits, acc, qstart, qend, tstart, tend).
+    """
+    raw: List[HitRecord] = []
     if not tsv_path.exists():
-        return out
+        return raw
     for ln in tsv_path.read_text().splitlines():
         toks = ln.split("\t")
         if len(toks) < 10 or toks[0] != query_name:
             continue
         acc = toks[1].split()[0]
-        if acc in seen:
-            continue
-        seen.add(acc)
+        fident = float(toks[2])
+        alnlen = int(toks[3])
         ev = float(toks[4])
+        bits = float(toks[5])
+        qstart, qend = int(toks[6]), int(toks[7])
         tstart, tend = int(toks[8]), int(toks[9])
-        out.append((acc, tstart, tend, ev))
+        explicit_strand = toks[10].strip() if len(toks) >= 11 and toks[10].strip() in ("+", "-") else None
+        raw.append(
+            HitRecord(
+                acc=acc,
+                qstart=qstart,
+                qend=qend,
+                tstart=tstart,
+                tend=tend,
+                evalue=ev,
+                bits=bits,
+                fident=fident,
+                alnlen=alnlen,
+                explicit_strand=explicit_strand,
+            )
+        )
+    raw.sort(key=lambda r: (r.evalue, -r.bits, r.acc, r.qstart, r.qend, r.tstart, r.tend))
+    if not dedup_target:
+        return raw
+    out: List[HitRecord] = []
+    seen = set()
+    for r in raw:
+        if r.acc in seen:
+            continue
+        seen.add(r.acc)
+        out.append(r)
     return out
 
 
 def _extract_subseqs_sfetch(
-    hits: List[Tuple[str, int, int, float]],
+    hits: Sequence[Union[HitRecord, Tuple[str, int, int, float]]],
     rep_fasta: Path,
     esl_sfetch: str,
     out_fa: Path,
     pad_flank: int = 20,
     crop_to_hit: bool = True,
+    min_subseq_len: int = 10,
 ) -> int:
-    """Fast O(K log N) subsequence extraction using esl-sfetch .ssi random-access index."""
+    """Fast O(K log N) subsequence extraction using esl-sfetch .ssi random-access index.
+
+    Uses relative orientation (qstart > qend) XOR (tstart > tend) so hits with reversed query
+    coordinates (qstart > qend, tstart < tend) are properly reverse-complemented together with
+    both flanks using full IUPAC complementation.
+    """
     if not hits:
         out_fa.write_text("")
         return 0
+
+    norm_hits: List[HitRecord] = []
+    for h in hits:
+        if isinstance(h, HitRecord):
+            norm_hits.append(h)
+        else:
+            acc, ts, te, ev = h
+            # Legacy 4-tuple fallback: assumes forward query coordinates (1 < 2)
+            norm_hits.append(HitRecord(acc=acc, qstart=1, qend=2, tstart=ts, tend=te, evalue=ev))
 
     ssi = Path(f"{rep_fasta}.ssi")
     if not ssi.exists():
         subprocess.run([esl_sfetch, "--index", str(rep_fasta)], check=True, stdout=subprocess.DEVNULL)
 
-    keyfile = out_fa.with_suffix(".keys")
+    # Deduplicate accessions sent to esl-sfetch -f while preserving every interval in norm_hits
+    uniq_accs: List[str] = []
+    seen_acc = set()
+    for r in norm_hits:
+        if r.acc not in seen_acc:
+            seen_acc.add(r.acc)
+            uniq_accs.append(r.acc)
+
     if crop_to_hit:
-        # esl-sfetch -Cf expects: <newname> <from> <to> <source_name>
-        # Handles reverse complement natively when from > to!
-        lines = []
-        for idx, (acc, ts, te, _) in enumerate(hits):
-            if ts <= te:
-                lo = max(1, ts - pad_flank)
-                hi = te + pad_flank
-                lines.append(f"{acc}/{lo}-{hi} {lo} {hi} {acc}\n")
-            else:
-                # Reverse strand: esl-sfetch -C reverse-complements when from > to
-                hi = ts + pad_flank
-                lo = max(1, te - pad_flank)
-                lines.append(f"{acc}/{hi}-{lo} {hi} {lo} {acc}\n")
-        keyfile.write_text("".join(lines))
-        # Note: if hi > seqlen, esl-sfetch -C can error unless we clamp or use full seq.
-        # Safely fetch full sequence with -f then crop in Python in O(K) (~0.05s for 10K seqs)!
         full_keys = out_fa.with_suffix(".fkeys")
-        full_keys.write_text("".join(f"{acc}\n" for acc, _, _, _ in hits))
+        full_keys.write_text("".join(f"{acc}\n" for acc in uniq_accs))
         raw_fa = out_fa.with_suffix(".raw.fa")
         with raw_fa.open("w") as fout:
             subprocess.run([esl_sfetch, "-f", str(rep_fasta), str(full_keys)], stdout=fout, check=True)
         full_keys.unlink(missing_ok=True)
-        keyfile.unlink(missing_ok=True)
 
         seq_map = {h.split()[0]: s for h, s in parse_fasta(raw_fa)}
         raw_fa.unlink(missing_ok=True)
-        rc_tbl = str.maketrans("ACGTUacgtu", "TGCAAtgcaa")
         written = 0
         with out_fa.open("w") as fout:
-            for acc, ts, te, _ in hits:
-                s = seq_map.get(acc)
+            for idx, r in enumerate(norm_hits):
+                s = seq_map.get(r.acc)
                 if not s:
                     continue
                 n = len(s)
-                if ts <= te:
-                    lo = max(1, ts - pad_flank)
-                    hi = min(n, te + pad_flank)
-                    sub = s[lo - 1 : hi]
-                else:
-                    lo = max(1, te - pad_flank)
-                    hi = min(n, ts + pad_flank)
-                    sub = s[lo - 1 : hi].translate(rc_tbl)[::-1]
-                if len(sub) >= 10:
-                    fout.write(f">{acc}/{lo}-{hi}\n{sub}\n")
+                rel_rev = r.rel_rev  # Raises ValueError on unresolvable single-point hit!
+                t_lo = min(r.tstart, r.tend)
+                t_hi = max(r.tstart, r.tend)
+                lo = max(1, t_lo - pad_flank)
+                hi = min(n, t_hi + pad_flank)
+                sub = s[lo - 1 : hi]
+                if rel_rev:
+                    sub = revcomp_iupac(sub, rna=False)
+                if len(sub) >= min_subseq_len:
+                    strand_ch = "-" if rel_rev else "+"
+                    fout.write(
+                        f">{r.acc}/{lo}-{hi}:{strand_ch} q={r.qstart}..{r.qend} t={r.tstart}..{r.tend} idx={idx}\n"
+                        f"{sub}\n"
+                    )
                     written += 1
         return written
     else:
-        keyfile.write_text("".join(f"{acc}\n" for acc, _, _, _ in hits))
+        keyfile = out_fa.with_suffix(".keys")
+        keyfile.write_text("".join(f"{acc}\n" for acc in uniq_accs))
         with out_fa.open("w") as fout:
             subprocess.run([esl_sfetch, "-f", str(rep_fasta), str(keyfile)], stdout=fout, check=True)
         keyfile.unlink(missing_ok=True)
@@ -518,7 +585,9 @@ def run_fast(
         else:
             raise ValueError(f"Unsupported refine mode: {cfg.refine}")
 
-        nf = round(run_fast_nf(tools.tool("fastNf"), out_afa), 3)
+        # Track B Nf scoring: score DNA-normalized temporary copy (U->T, non-ACGT->N) so RNA U
+        # does not collide with gap code 0 in fastNf, while keeping out_afa/out_a3m untouched as RNA!
+        nf_dna_raw, nf_legacy_raw, nf_meta = run_fast_nf_normalized(tools.tool("fastNf"), out_afa)
         total_s = round(time.monotonic() - t_total0, 3)
         timings["total_s"] = total_s
 
@@ -532,7 +601,11 @@ def run_fast(
             "riboseek_hits": len(hits),
             "afa_rows": len(parse_fasta(out_afa)),
             "refined_hits": refined_n,
-            "fastNf": nf,
+            "fastNf": nf_dna_raw,
+            "fastNf_raw": nf_dna_raw,
+            "fastNf_legacy_raw": nf_legacy_raw,
+            "fastNf_norm_version": nf_meta["norm_version"],
+            "fastNf_bin_sha256": nf_meta["fastnf_bin_sha256"],
             "ss_meta": ss_meta,
             "timings": timings,
             "wall_s": total_s,

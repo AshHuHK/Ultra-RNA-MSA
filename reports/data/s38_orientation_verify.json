@@ -1,0 +1,17 @@
+{
+  "r_le300_01": {
+    "total_winners": 3175,
+    "rev_strand_hits": 79,
+    "misoriented": 0
+  },
+  "r_b301_450_01": {
+    "total_winners": 1,
+    "rev_strand_hits": 0,
+    "misoriented": 0
+  },
+  "r_gt450_01": {
+    "total_winners": 9989,
+    "rev_strand_hits": 4989,
+    "misoriented": 0
+  }
+}

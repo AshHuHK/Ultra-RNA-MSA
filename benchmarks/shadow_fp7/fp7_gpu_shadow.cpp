@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
             "Usage: %s <cm_file> <raw_fasta> <targetDB_gpu_prefix> "
             "[--mode default|rfam|hmmonly] [--F1 float] [--toponly] [--no-int8] "
             "[--raw-lookup path] [--warmup] [--skip-cpu-env] [--skip-cpu-oracle] "
-            "[--out-json path] [--dump-passed-fa path]\n", argv[0]);
+            "[--out-json path] [--dump-passed-fa path] [--dump-chunk-scores path]\n", argv[0]);
         return 2;
     }
 
@@ -183,6 +183,7 @@ int main(int argc, char** argv) {
     bool skip_cpu_oracle = false;
     std::string out_json_path;
     std::string dump_fa_path;
+    std::string dump_chunk_scores_path;
 
     for (int i = 4; i < argc; i++) {
         std::string a = argv[i];
@@ -196,6 +197,7 @@ int main(int argc, char** argv) {
         else if (a == "--skip-cpu-oracle") skip_cpu_oracle = true;
         else if (a == "--out-json" && i + 1 < argc) out_json_path = argv[++i];
         else if (a == "--dump-passed-fa" && i + 1 < argc) dump_fa_path = argv[++i];
+        else if (a == "--dump-chunk-scores" && i + 1 < argc) dump_chunk_scores_path = argv[++i];
         else { std::fprintf(stderr, "Unknown arg: %s\n", a.c_str()); return 2; }
     }
 
@@ -415,7 +417,28 @@ int main(int argc, char** argv) {
         std::printf("libmarv H800 warmup kernel: %.3fs\n", gpu_warmup_s);
     }
 
-    // 4. Read and process every CM in cm_path
+    // 4. Pre-scan CM file headers (Infernal 1.1.3 cm_file_Read can return eslEOF silently if a trailing CM lacks its HMMER3/f block!)
+    int n_infernal_hdrs = 0, n_hmmer_hdrs = 0;
+    {
+        std::ifstream cm_scan(cm_path);
+        if (!cm_scan) {
+            std::fprintf(stderr, "Failed to open CM file for integrity check: %s\n", cm_path.c_str());
+            return 1;
+        }
+        std::string ln;
+        while (std::getline(cm_scan, ln)) {
+            if (ln.rfind("INFERNAL1/", 0) == 0) n_infernal_hdrs++;
+            else if (ln.rfind("HMMER3/", 0) == 0) n_hmmer_hdrs++;
+        }
+    }
+    if (n_infernal_hdrs <= 0 || n_infernal_hdrs != n_hmmer_hdrs) {
+        std::fprintf(stderr,
+            "FATAL truncated/malformed CM file '%s': INFERNAL1/ headers=%d != HMMER3/ headers=%d\n",
+            cm_path.c_str(), n_infernal_hdrs, n_hmmer_hdrs);
+        return 1;
+    }
+
+    // Read and process every CM in cm_path
     CM_FILE* cmfp = nullptr;
     char errbuf[eslERRBUFSIZE];
     if (cm_file_Open(const_cast<char*>(cm_path.c_str()), nullptr, FALSE, &cmfp, errbuf) != eslOK) {
@@ -450,12 +473,24 @@ int main(int argc, char** argv) {
         uint64_t fn_gpu_vs_native_fwd = 0, fn_gpu_vs_native_rev = 0;
         uint64_t fn_gpu_vs_cpu_env_fwd = 0, fn_gpu_vs_cpu_env_rev = 0;
         int max_diff_gpu_vs_cpu_env_fwd = 0, max_diff_gpu_vs_cpu_env_rev = 0;
+        int max_chunk_diff_fwd = 0, max_chunk_diff_rev = 0;
+        bool chunk_perm_exact = true;
         int max_gpu_score_seen = 0;
         uint64_t overflow_gt255_seqs = 0;
         uint64_t overflow_gt2048_seqs = 0;
         std::string first_fn_witness;
     };
     std::vector<ModelReport> reports;
+
+    std::ofstream chunk_fout;
+    if (!dump_chunk_scores_path.empty()) {
+        chunk_fout.open(dump_chunk_scores_path);
+        if (!chunk_fout) {
+            std::fprintf(stderr, "Failed to open --dump-chunk-scores: %s\n", dump_chunk_scores_path.c_str());
+            return 1;
+        }
+        chunk_fout << "model_idx\tmodel_name\tM\tchunk_id\tparent_idx\tgpu_fwd\tgpu_rev\tcpu_env_fwd\tcpu_env_rev\tG_thresh\n";
+    }
 
     CM_t* cm = nullptr;
     int cm_idx = 0;
@@ -566,9 +601,10 @@ int main(int argc, char** argv) {
         rep.scale_m = m; rep.G_thresh = G_thresh; rep.min_w = min_w; rep.max_w = max_w;
         rep.fallback_all = fallback_all;
 
-        // Run GPU libmarv scans (FWD + REV)
+        // Run GPU libmarv scans (FWD + REV) and verify exact full-DB chunk-key permutation!
         std::vector<char> dummy_q(M, 0);
         std::vector<int> gpu_score_fwd(n_parents, -1), gpu_score_rev(n_parents, -1);
+        std::vector<int> gpu_chunk_fwd(db_entries, -1), gpu_chunk_rev(db_entries, -1);
         std::vector<uint8_t> gpu_pass_fwd(n_parents, fallback_all ? 1 : 0);
         std::vector<uint8_t> gpu_pass_rev(n_parents, (!toponly && fallback_all) ? 1 : 0);
 
@@ -579,10 +615,22 @@ int main(int argc, char** argv) {
                 static_cast<int>(db_entries), Marv::GAPLESS, 0, 0, allow_int8, true
             );
             rep.gpu_fwd_s = now_sec() - tg0;
-            assert(st.results == db_entries);
+            if (st.results != db_entries) {
+                std::fprintf(stderr, "FATAL FWD topN truncated: got %zu != %zu\n", st.results, db_entries);
+                return 1;
+            }
+            std::vector<uint8_t> seen(db_entries, 0);
             for (size_t r = 0; r < st.results; r++) {
-                size_t p = static_cast<size_t>(entry_to_parent[marv_res[r].id]);
+                uint32_t cid = marv_res[r].id;
+                if (cid >= db_entries || seen[cid]) {
+                    std::fprintf(stderr, "FATAL FWD chunk key invalid/duplicate: id=%u\n", cid);
+                    rep.chunk_perm_exact = false;
+                    return 1;
+                }
+                seen[cid] = 1;
+                size_t p = static_cast<size_t>(entry_to_parent[cid]);
                 int sc = marv_res[r].score;
+                gpu_chunk_fwd[cid] = sc;
                 if (sc > gpu_score_fwd[p]) gpu_score_fwd[p] = sc;
                 if (sc > rep.max_gpu_score_seen) rep.max_gpu_score_seen = sc;
                 if (sc > 255) rep.overflow_gt255_seqs++;
@@ -597,10 +645,22 @@ int main(int argc, char** argv) {
                 static_cast<int>(db_entries), Marv::GAPLESS, 0, 0, allow_int8, true
             );
             rep.gpu_rev_s = now_sec() - tg0;
-            assert(st.results == db_entries);
+            if (st.results != db_entries) {
+                std::fprintf(stderr, "FATAL REV topN truncated: got %zu != %zu\n", st.results, db_entries);
+                return 1;
+            }
+            std::vector<uint8_t> seen(db_entries, 0);
             for (size_t r = 0; r < st.results; r++) {
-                size_t p = static_cast<size_t>(entry_to_parent[marv_res[r].id]);
+                uint32_t cid = marv_res[r].id;
+                if (cid >= db_entries || seen[cid]) {
+                    std::fprintf(stderr, "FATAL REV chunk key invalid/duplicate: id=%u\n", cid);
+                    rep.chunk_perm_exact = false;
+                    return 1;
+                }
+                seen[cid] = 1;
+                size_t p = static_cast<size_t>(entry_to_parent[cid]);
                 int sc = marv_res[r].score;
+                gpu_chunk_rev[cid] = sc;
                 if (sc > gpu_score_rev[p]) gpu_score_rev[p] = sc;
                 if (sc > rep.max_gpu_score_seen) rep.max_gpu_score_seen = sc;
                 if (sc > 255) rep.overflow_gt255_seqs++;
@@ -609,8 +669,9 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Optional CPU scalar upper-envelope verification directly on GPU DB bytes (checks libmarv exactness!)
+        // Optional CPU scalar upper-envelope verification directly on GPU DB bytes (per-chunk AND per-parent!)
         std::vector<int> cpu_env_fwd(n_parents, -1), cpu_env_rev(n_parents, -1);
+        std::vector<int> cpu_chunk_fwd(db_entries, -1), cpu_chunk_rev(db_entries, -1);
         if (!skip_cpu_env) {
             const uint8_t* raw_gpu = static_cast<const uint8_t*>(db_data.ptr);
             for (size_t id = 0; id < db_entries; id++) {
@@ -618,11 +679,24 @@ int main(int argc, char** argv) {
                 const uint8_t* s2di = raw_gpu + offsets[id];
                 int slen = lengths[id];
                 int sf = cpu_scalar_kadane_2di(s2di, slen, q_fwd.data(), M);
+                cpu_chunk_fwd[id] = sf;
+                int dcf = std::abs(gpu_chunk_fwd[id] - sf);
+                if (dcf > rep.max_chunk_diff_fwd) rep.max_chunk_diff_fwd = dcf;
                 if (sf > cpu_env_fwd[p]) cpu_env_fwd[p] = sf;
                 if (!toponly) {
                     int sr = cpu_scalar_kadane_2di(s2di, slen, q_rev.data(), M);
+                    cpu_chunk_rev[id] = sr;
+                    int dcr = std::abs(gpu_chunk_rev[id] - sr);
+                    if (dcr > rep.max_chunk_diff_rev) rep.max_chunk_diff_rev = dcr;
                     if (sr > cpu_env_rev[p]) cpu_env_rev[p] = sr;
                 }
+            }
+        }
+        if (chunk_fout.is_open()) {
+            for (size_t id = 0; id < db_entries; id++) {
+                chunk_fout << cm_idx << '\t' << rep.name << '\t' << M << '\t' << id << '\t'
+                           << entry_to_parent[id] << '\t' << gpu_chunk_fwd[id] << '\t' << gpu_chunk_rev[id]
+                           << '\t' << cpu_chunk_fwd[id] << '\t' << cpu_chunk_rev[id] << '\t' << G_thresh << '\n';
             }
         }
 
@@ -634,7 +708,11 @@ int main(int argc, char** argv) {
                 // FWD
                 P7_HMM_WINDOWLIST wlist_f;
                 p7_hmmwindow_init(&wlist_f);
-                p7_SSVFilter_longtarget(parents[p].sq_fwd->dsq, parents[p].sq_fwd->n, om, oxf, msvdata, bg, cur_F1, &wlist_f);
+                int st_f = p7_SSVFilter_longtarget(parents[p].sq_fwd->dsq, parents[p].sq_fwd->n, om, oxf, msvdata, bg, cur_F1, &wlist_f);
+                if (st_f != eslOK) {
+                    std::fprintf(stderr, "FATAL p7_SSVFilter_longtarget FWD error %d at parent=%zu\n", st_f, p);
+                    return 1;
+                }
                 bool nat_f = (wlist_f.count > 0);
                 if (wlist_f.windows) free(wlist_f.windows);
 
@@ -642,7 +720,11 @@ int main(int argc, char** argv) {
                 if (!toponly) {
                     P7_HMM_WINDOWLIST wlist_r;
                     p7_hmmwindow_init(&wlist_r);
-                    p7_SSVFilter_longtarget(parents[p].sq_rev->dsq, parents[p].sq_rev->n, om, oxf, msvdata, bg, cur_F1, &wlist_r);
+                    int st_r = p7_SSVFilter_longtarget(parents[p].sq_rev->dsq, parents[p].sq_rev->n, om, oxf, msvdata, bg, cur_F1, &wlist_r);
+                    if (st_r != eslOK) {
+                        std::fprintf(stderr, "FATAL p7_SSVFilter_longtarget REV error %d at parent=%zu\n", st_r, p);
+                        return 1;
+                    }
                     nat_r = (wlist_r.count > 0);
                     if (wlist_r.windows) free(wlist_r.windows);
                 }
@@ -740,11 +822,24 @@ int main(int argc, char** argv) {
         p7_bg_Destroy(bg);
         FreeCM(cm);
     }
+    if (rstat != eslEOF) {
+        std::fprintf(stderr, "FATAL cm_file_Read ended with error rstat=%d (not eslEOF) after %d models: %s\n",
+                     rstat, cm_idx, cmfp->errbuf);
+        cm_file_Close(cmfp);
+        return 1;
+    }
+    if (cm_idx != n_infernal_hdrs) {
+        std::fprintf(stderr, "FATAL cm_file_Read parsed %d models, expected %d INFERNAL1/ headers in %s\n",
+                     cm_idx, n_infernal_hdrs, cm_path.c_str());
+        cm_file_Close(cmfp);
+        return 1;
+    }
     cm_file_Close(cmfp);
 
     // Aggregate summary
     uint64_t tot_fn_nat = 0, tot_fn_env = 0, tot_nat = 0, tot_gpu = 0;
     int max_diff_all = 0;
+    int max_chunk_diff_all = 0;
     double tot_gpu_s = 0.0, tot_cpu_s = 0.0;
     for (const auto& r : reports) {
         tot_fn_nat += r.fn_gpu_vs_native_fwd + r.fn_gpu_vs_native_rev;
@@ -752,6 +847,7 @@ int main(int argc, char** argv) {
         tot_nat += r.native_pos_union;
         tot_gpu += r.gpu_pos_union;
         max_diff_all = std::max(max_diff_all, std::max(r.max_diff_gpu_vs_cpu_env_fwd, r.max_diff_gpu_vs_cpu_env_rev));
+        max_chunk_diff_all = std::max(max_chunk_diff_all, std::max(r.max_chunk_diff_fwd, r.max_chunk_diff_rev));
         tot_gpu_s += r.gpu_fwd_s + r.gpu_rev_s;
         tot_cpu_s += r.cpu_ssv_s;
     }
@@ -782,12 +878,14 @@ int main(int argc, char** argv) {
            << "  \"n_parents\": " << n_parents << ",\n"
            << "  \"db_entries\": " << db_entries << ",\n"
            << "  \"total_residues\": " << total_residues << ",\n"
-           << "  \"Z_Mb\": " << Z_Mb << ",\n"
+           << "  \"Z_Mb\": " << std::fixed << Z_Mb << ",\n"
+           << "  \"cpu_env_checked\": " << (!skip_cpu_env ? "true" : "false") << ",\n"
            << "  \"gpu_load_s\": " << gpu_load_s << ",\n"
            << "  \"gpu_warmup_s\": " << gpu_warmup_s << ",\n"
            << "  \"total_fn_gpu_vs_native\": " << tot_fn_nat << ",\n"
-           << "  \"total_fn_gpu_vs_cpu_env\": " << tot_fn_env << ",\n"
-           << "  \"max_abs_diff_gpu_vs_cpu_env\": " << max_diff_all << ",\n"
+           << "  \"total_fn_gpu_vs_cpu_env\": " << (skip_cpu_env ? std::string("null") : std::to_string(tot_fn_env)) << ",\n"
+           << "  \"max_abs_diff_gpu_vs_cpu_env\": " << (skip_cpu_env ? std::string("null") : std::to_string(max_diff_all)) << ",\n"
+           << "  \"max_chunk_abs_diff_gpu_vs_cpu_env\": " << (skip_cpu_env ? std::string("null") : std::to_string(max_chunk_diff_all)) << ",\n"
            << "  \"total_native_union\": " << tot_nat << ",\n"
            << "  \"total_gpu_union\": " << tot_gpu << ",\n"
            << "  \"total_gpu_scan_s\": " << tot_gpu_s << ",\n"
@@ -813,6 +911,9 @@ int main(int argc, char** argv) {
                << ", \"fn_gpu_vs_cpu_env_rev\": " << r.fn_gpu_vs_cpu_env_rev
                << ", \"max_diff_gpu_vs_cpu_env_fwd\": " << r.max_diff_gpu_vs_cpu_env_fwd
                << ", \"max_diff_gpu_vs_cpu_env_rev\": " << r.max_diff_gpu_vs_cpu_env_rev
+               << ", \"max_chunk_diff_fwd\": " << r.max_chunk_diff_fwd
+               << ", \"max_chunk_diff_rev\": " << r.max_chunk_diff_rev
+               << ", \"chunk_perm_exact\": " << (r.chunk_perm_exact ? "true" : "false")
                << ", \"max_gpu_score_seen\": " << r.max_gpu_score_seen
                << ", \"overflow_gt255_seqs\": " << r.overflow_gt255_seqs
                << ", \"overflow_gt2048_seqs\": " << r.overflow_gt2048_seqs
@@ -830,5 +931,5 @@ int main(int argc, char** argv) {
     }
     esl_alphabet_Destroy(abc);
     // Cleanly destroy marv before freeDb
-    return (tot_fn_nat == 0 && tot_fn_env == 0) ? 0 : 1;
+    return (tot_fn_nat == 0 && tot_fn_env == 0 && max_chunk_diff_all == 0) ? 0 : 1;
 }

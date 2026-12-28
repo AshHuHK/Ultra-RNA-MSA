@@ -92,8 +92,15 @@ def stop_gpuserver(proc, lf, shm_hash):
             p.unlink(missing_ok=True)
 
 
+_DNA_RC = str.maketrans("ACGTUacgtuRYSWKMBDHVryswkmbdhv", "TGCAAtgcaaYRSWMKVHDByrswmkvhdb")
+
+
+def revcomp_iupac(s: str) -> str:
+    return s.translate(_DNA_RC)[::-1]
+
+
 def build_a3m_from_tsv(tsv_path: Path, q_seqs: dict[str, str], out_dir: Path) -> tuple[float, dict]:
-    """Build per-query insertion-preserving A3M + compute fastNf & true per-column medians."""
+    """Build per-query insertion-preserving A3M with exact reverse-strand recovery + DNA/RNA fastNf."""
     t0 = time.perf_counter()
     by_q: dict[str, list[tuple]] = {k: [] for k in q_seqs}
     for ln in tsv_path.read_text().splitlines():
@@ -107,46 +114,76 @@ def build_a3m_from_tsv(tsv_path: Path, q_seqs: dict[str, str], out_dir: Path) ->
 
     stats = {}
     for q, qseq in q_seqs.items():
-        L = len(qseq)
-        rows = sorted(by_q[q], key=lambda x: (x[0], -x[1], x[4]))
+        qseq_dna = qseq.upper().replace("U", "T")
+        qseq_rna = qseq.upper().replace("T", "U")
+        L = len(qseq_dna)
+        rows = sorted(by_q[q], key=lambda x: (x[0], -x[1], x[4], x[5], x[6], x[7], x[8]))
         a3m_p = out_dir / f"{q}.a3m"
         afa_p = out_dir / f"{q}.afa"
-        a3m_lines = [f">{q}\n{qseq}\n"]
-        afa_lines = [f">{q}\n{qseq}\n"]
+        afa_dna_p = out_dir / f"{q}.dna.afa"
+        a3m_lines = [f">{q}\n{qseq_rna}\n"]
+        afa_lines = [f">{q}\n{qseq_rna}\n"]
+        afa_dna_lines = [f">{q}\n{qseq_dna}\n"]
         seen_t = set()
+        rev_recovered = 0
         for r in rows:
             ev, bits, pid, alnlen, tgt, qs, qe, ts, te, qaln, taln = r
             if tgt in seen_t:
                 continue
             seen_t.add(tgt)
-            # Project onto query coordinates 1..L
+            rel_rev = False
             if qs > qe:
-                continue
+                # Reverse-complement BOTH gapped strings and swap BOTH endpoint pairs!
+                qaln = revcomp_iupac(qaln)
+                taln = revcomp_iupac(taln)
+                qs, qe = qe, qs
+                ts, te = te, ts
+                rel_rev = True
+                rev_recovered += 1
+            elif ts > te:
+                rel_rev = True
             a3m_buf = ["-"] * (qs - 1)
             afa_buf = ["-"] * (qs - 1)
+            afa_dna_buf = ["-"] * (qs - 1)
             qpos = qs - 1
             for qc, tc in zip(qaln, taln):
                 if qc == "-":
                     if tc != "-":
-                        a3m_buf.append(tc.lower())
+                        a3m_buf.append(tc.lower().replace("t", "u"))
                 else:
-                    a3m_buf.append(tc.upper())
-                    afa_buf.append(tc.upper())
+                    tu = tc.upper()
+                    a3m_buf.append(tu.replace("T", "U"))
+                    afa_buf.append(tu.replace("T", "U"))
+                    if tu in ("-", ".", "~"):
+                        afa_dna_buf.append("-")
+                    elif tu in ("A", "C", "G", "T", "U"):
+                        afa_dna_buf.append("T" if tu == "U" else tu)
+                    else:
+                        afa_dna_buf.append("N")
                     qpos += 1
             if qpos < L:
-                a3m_buf.extend(["-"] * (L - qpos))
-                afa_buf.extend(["-"] * (L - qpos))
+                pad = ["-"] * (L - qpos)
+                a3m_buf.extend(pad)
+                afa_buf.extend(pad)
+                afa_dna_buf.extend(pad)
             if len(afa_buf) == L:
-                a3m_lines.append(f">{tgt}/{ts}-{te} E={ev:.2e}\n{''.join(a3m_buf)}\n")
-                afa_lines.append(f">{tgt}/{ts}-{te}\n{''.join(afa_buf)}\n")
+                strand_ch = "-" if rel_rev else "+"
+                a3m_lines.append(f">{tgt}/{ts}-{te}:{strand_ch} E={ev:.2e}\n{''.join(a3m_buf)}\n")
+                afa_lines.append(f">{tgt}/{ts}-{te}:{strand_ch}\n{''.join(afa_buf)}\n")
+                afa_dna_lines.append(f">{tgt}/{ts}-{te}:{strand_ch}\n{''.join(afa_dna_buf)}\n")
         a3m_p.write_text("".join(a3m_lines))
         afa_p.write_text("".join(afa_lines))
-        nf = float(subprocess.check_output([str(FASTNF), str(afa_p)], text=True).strip())
+        afa_dna_p.write_text("".join(afa_dna_lines))
+        nf_dna = float(subprocess.check_output([str(FASTNF), str(afa_dna_p)], text=True).strip())
+        nf_rna_legacy = float(subprocess.check_output([str(FASTNF), str(afa_p)], text=True).strip())
+        afa_dna_p.unlink(missing_ok=True)
         stats[q] = {
             "total_hits": len(rows),
             "uniq_targets": len(seen_t),
+            "rev_recovered": rev_recovered,
             "a3m_rows": len(a3m_lines),
-            "fastNf": round(nf, 3),
+            "fastNf_dna": nf_dna,
+            "fastNf_rna_legacy": nf_rna_legacy,
             "median_pid": round(statistics.median([r[2] for r in rows]), 4) if rows else 0.0,
             "median_alnlen": round(statistics.median([r[3] for r in rows]), 1) if rows else 0.0,
             "low_pid_lt15": sum(1 for r in rows if r[2] < 0.15),

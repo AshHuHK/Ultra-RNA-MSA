@@ -184,3 +184,4 @@ class AutoConfig:
     strict_cfg: StrictConfig = field(default_factory=StrictConfig)
     retry_loose_before_strict: bool = True
     fallback_on_empty_strict_db: bool = False
+    allow_overwrite: bool = False

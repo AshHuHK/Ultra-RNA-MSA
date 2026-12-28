@@ -245,6 +245,198 @@ class TestUltraRMSAUtils(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     eng._retrieve_seq(tab, str(fake), "t_fatal")
 
+    def test_s37_relative_orientation_all_four_strands_iupac_and_single_point(self):
+        from ultra_rmsa.fast_engine import HitRecord, _extract_subseqs_sfetch, _parse_hits_tsv
+        from ultra_rmsa.utils import resolve_relative_strand, revcomp_iupac
+
+        # 1. All 4 (q, t) strand combinations: (qs>qe) XOR (ts>te)
+        self.assertFalse(resolve_relative_strand(1, 20, 10, 30))   # (+, +) -> +
+        self.assertTrue(resolve_relative_strand(1, 20, 30, 10))    # (+, -) -> -
+        self.assertTrue(resolve_relative_strand(20, 1, 10, 30))    # (-, +) -> -
+        self.assertFalse(resolve_relative_strand(20, 1, 30, 10))   # (-, -) -> +
+
+        # 2. Single-point endpoints must NEVER silently default to '+'
+        with self.assertRaises(ValueError):
+            resolve_relative_strand(10, 10, 20, 40)
+        with self.assertRaises(ValueError):
+            resolve_relative_strand(10, 30, 25, 25)
+        self.assertFalse(resolve_relative_strand(10, 10, 20, 40, explicit_strand="+"))
+        self.assertTrue(resolve_relative_strand(10, 10, 20, 40, explicit_strand="-"))
+
+        # 3. Full IUPAC reverse complement (upper + lower + gaps)
+        self.assertEqual(revcomp_iupac("ACGTU-RYSWKMBDHVn."), ".nBDHVKMWSRY-AACGT")
+
+        # 4. End-to-end _parse_hits_tsv + _extract_subseqs_sfetch across all 4 orientations,
+        #    head/tail boundary clamping, flanks, IUPAC letters, and multi-interval same target!
+        tools = ToolPaths()
+        if not tools.esl_sfetch_bin or not Path(tools.esl_sfetch_bin).exists():
+            self.skipTest("esl-sfetch binary not present")
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # Construct a non-palindromic target with IUPAC & flanks
+            # 1-based positions: 1..5 flankL="GGGGG", 6..25 core="ACGTRYSWKMBDHVAAACCC", 26..30 flankR="TTTTT"
+            target_seq = "GGGGGACGTRYSWKMBDHVAAACCCTTTTT"
+            rep_fa = d / "rep.fa"
+            rep_fa.write_text(f">T1\n{target_seq}\n>T2\nAAAACCCGGGUUUACGTRYSWK\n")
+
+            tsv = d / "hits.tsv"
+            # Columns: query, target, fident, alnlen, evalue, bits, qstart, qend, tstart, tend
+            tsv.write_text(
+                "Q1\tT1\t0.95\t20\t1e-10\t50.0\t1\t20\t6\t25\n"      # (+, +) -> +
+                "Q1\tT1\t0.95\t20\t1e-9\t48.0\t20\t1\t6\t25\n"       # (-, +) -> - (must RC!)
+                "Q1\tT1\t0.95\t20\t1e-8\t46.0\t1\t20\t25\t6\n"       # (+, -) -> - (must RC!)
+                "Q1\tT1\t0.95\t20\t1e-7\t44.0\t20\t1\t25\t6\n"       # (-, -) -> +
+                "Q1\tT2\t0.90\t12\t1e-6\t40.0\t12\t1\t1\t12\n"       # head-clamped (-, +) -> -
+            )
+            hits_multi = _parse_hits_tsv(tsv, "Q1", dedup_target=False)
+            self.assertEqual(len(hits_multi), 5)
+            out_fa = d / "extracted.fa"
+            n = _extract_subseqs_sfetch(hits_multi, rep_fa, tools.esl_sfetch_bin, out_fa, pad_flank=3, crop_to_hit=True)
+            self.assertEqual(n, 5)
+            recs = parse_fasta(out_fa)
+            # Slice 1-based [3..28] of T1 = target_seq[2:28]
+            expected_fwd = target_seq[2:28]
+            expected_rev = revcomp_iupac(expected_fwd, rna=False)
+            self.assertEqual(recs[0][1], expected_fwd)   # (+, +)
+            self.assertEqual(recs[1][1], expected_rev)   # (-, +) -> fixed!
+            self.assertEqual(recs[2][1], expected_rev)   # (+, -)
+            self.assertEqual(recs[3][1], expected_fwd)   # (-, -)
+            # Head-clamped T2 [1..15] reversed with IUPAC
+            self.assertEqual(recs[4][1], revcomp_iupac("AAAACCCGGGUUUACGTRYSWK"[0:15], rna=False))
+
+    def test_s37_fastnf_tu_isomorphism_and_no_rounding(self):
+        from ultra_rmsa.utils import NF_NORM_VERSION, run_fast_nf_normalized
+
+        tools = ToolPaths()
+        fn_bin = tools.tool("fastNf")
+        if not Path(fn_bin).exists():
+            self.skipTest("fastNf binary not present")
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            afa_dna = d / "dna.afa"
+            afa_rna = d / "rna.afa"
+            afa_dna.write_text(">q\nAAAAAATTTT\n>h1\nAAAAAA----\n")
+            afa_rna.write_text(">q\nAAAAAAUUUU\n>h1\nAAAAAA----\n")
+            dna_val, dna_leg, meta_d = run_fast_nf_normalized(fn_bin, afa_dna)
+            rna_val, rna_leg, meta_r = run_fast_nf_normalized(fn_bin, afa_rna)
+            # Legacy RNA drops from 0.632456 to 0.316228 because U collides with gap code 0!
+            self.assertGreater(dna_leg, rna_leg + 0.2)
+            # Normalized Track B scoring restores exact T/U isomorphism!
+            self.assertAlmostEqual(dna_val, rna_val, places=6)
+            self.assertEqual(meta_r["norm_version"], NF_NORM_VERSION)
+            self.assertIsNotNone(meta_r["fastnf_bin_sha256"])
+            # Ensure RNA output file itself was NOT mutated
+            self.assertIn("UUUU", afa_rna.read_text())
+
+    def test_s37_auto_cross_run_atomic_publish_and_path_rewrite(self):
+        import json
+        from unittest.mock import patch
+        from ultra_rmsa import auto_engine as ae
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            q = d / "q.fa"
+            q.write_text(">q\nACGUACGUACGU\n")
+            fake = d / "db"
+            fake.write_text("x")
+            (d / "db.nal").touch()
+            dbs = DatabaseConfig(db1=[str(fake)])
+            tools = ToolPaths()
+
+            # 1. Non-existent nested parent dir must be created automatically
+            nested_prefix = d / "new_parent" / "sub" / "out"
+
+            def stub_fast_hit(query_fasta, dbs_arg, cfg, tools, output_prefix):
+                Path(f"{output_prefix}.afa").write_text(">fast_win\nACGUACGUACGU\n")
+                Path(f"{output_prefix}.a3m").write_text(">fast_win\nACGUACGUACGU\n")
+                return {
+                    "fastNf": 25.0,
+                    "afa_path": f"{output_prefix}.afa",
+                    "a3m_path": f"{output_prefix}.a3m",
+                }
+
+            with patch.object(ae, "run_fast", stub_fast_hit):
+                r1 = ae.run_auto(q, dbs, tools=tools, output_prefix=nested_prefix)
+                self.assertEqual(r1["route"], "FAST_DEFAULT_HIT")
+                self.assertTrue(Path(f"{nested_prefix}.a3m").exists())
+                self.assertTrue(Path(f"{nested_prefix}.auto_manifest.json").exists())
+
+                # 2. Dirty prefix must be REJECTED by default (allow_overwrite=False)
+                with self.assertRaises(FileExistsError):
+                    ae.run_auto(q, dbs, tools=tools, output_prefix=nested_prefix)
+
+            # 3. Cross-run switch fast -> strict with allow_overwrite=True:
+            #    stale .a3m must be REMOVED, and .contact.txt must rewrite staging paths to final_prefix!
+            def stub_fast_low(query_fasta, dbs_arg, cfg, tools, output_prefix):
+                Path(f"{output_prefix}.afa").write_text(">fast_low\nACGUACGUACGU\n")
+                Path(f"{output_prefix}.a3m").write_text(">fast_low\nACGUACGUACGU\n")
+                return {"fastNf": 2.0, "afa_path": f"{output_prefix}.afa", "a3m_path": f"{output_prefix}.a3m"}
+
+            def stub_strict_win(query_fasta, dbs_arg, cfg, tools, output_prefix):
+                Path(f"{output_prefix}.afa").write_text(">strict_win\nACGUACGUACGU\n")
+                Path(f"{output_prefix}.a.afa.gz").write_bytes(b"fake_gz_a")
+                Path(f"{output_prefix}.b.afa.gz").write_bytes(b"fake_gz_b")
+                Path(f"{output_prefix}.cm").write_text("CM\n")
+                Path(f"{output_prefix}.contact.txt").write_text(
+                    f"{output_prefix}.b.afa.gz\t1.5\t10\t2.5\n"
+                    f"{output_prefix}.a.afa.gz\t1.2\t8\t1.1\n"
+                )
+                return {
+                    "fastNf": 1.5,
+                    "afa_path": f"{output_prefix}.afa",
+                    "cm_path": f"{output_prefix}.cm",
+                }
+
+            with patch.object(ae, "run_fast", stub_fast_low), patch.object(ae, "run_strict", stub_strict_win):
+                r2 = ae.run_auto(
+                    q, dbs,
+                    cfg=ae.AutoConfig(allow_overwrite=True),
+                    tools=tools, output_prefix=nested_prefix,
+                )
+                self.assertEqual(r2["route"], "STRICT_CM_FALLBACK")
+                self.assertEqual(Path(f"{nested_prefix}.afa").read_text().splitlines()[0], ">strict_win")
+                # Stale fast .a3m MUST be gone!
+                self.assertFalse(Path(f"{nested_prefix}.a3m").exists())
+                # Contact paths MUST point to final_prefix (existing files), NEVER staging dir!
+                ct_txt = Path(f"{nested_prefix}.contact.txt").read_text()
+                self.assertNotIn("_auto_", ct_txt)
+                self.assertIn(f"{nested_prefix}.b.afa.gz", ct_txt)
+                self.assertTrue(Path(f"{nested_prefix}.b.afa.gz").exists())
+                mf = json.loads(Path(f"{nested_prefix}.auto_manifest.json").read_text())
+                self.assertEqual(mf["route"], "STRICT_CM_FALLBACK")
+
+            # 4. Mid-publish failure (missing primary .afa) must leave live strict outputs untouched!
+            def stub_broken_fast(query_fasta, dbs_arg, cfg, tools, output_prefix):
+                Path(f"{output_prefix}.a3m").write_text(">broken_only_a3m\nACGUACGUACGU\n")
+                return {"fastNf": 99.0, "afa_path": f"{output_prefix}.afa", "a3m_path": f"{output_prefix}.a3m"}
+
+            with patch.object(ae, "run_fast", stub_broken_fast):
+                with self.assertRaises(RuntimeError):
+                    ae.run_auto(
+                        q, dbs,
+                        cfg=ae.AutoConfig(allow_overwrite=True),
+                        tools=tools, output_prefix=nested_prefix,
+                    )
+                # Prior strict .afa and .cm remain 100% intact, broken .a3m NOT published!
+                self.assertEqual(Path(f"{nested_prefix}.afa").read_text().splitlines()[0], ">strict_win")
+                self.assertTrue(Path(f"{nested_prefix}.cm").exists())
+                self.assertFalse(Path(f"{nested_prefix}.a3m").exists())
+
+            # 5. Reverse switch strict -> fast removes stale strict .cm / .contact.txt / .a.afa.gz!
+            with patch.object(ae, "run_fast", stub_fast_hit):
+                r3 = ae.run_auto(
+                    q, dbs,
+                    cfg=ae.AutoConfig(allow_overwrite=True),
+                    tools=tools, output_prefix=nested_prefix,
+                )
+                self.assertEqual(r3["route"], "FAST_DEFAULT_HIT")
+                self.assertTrue(Path(f"{nested_prefix}.a3m").exists())
+                self.assertFalse(Path(f"{nested_prefix}.cm").exists())
+                self.assertFalse(Path(f"{nested_prefix}.contact.txt").exists())
+                self.assertFalse(Path(f"{nested_prefix}.a.afa.gz").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
