@@ -952,19 +952,34 @@ int main(int argc, char** argv) {
     size_t total_unique_targets = 0;
     size_t total_pread_bytes = 0;
 
-    for (const auto& qe : q_entries) {
-        if (qe.qkey >= q_seqs.size() || qe.qkey >= q_hdrs.size() || !q_present[qe.qkey]) {
-            std::fprintf(stderr, "Query key %u out of range\n", qe.qkey);
-            return 1;
+    // Pre-validate all query stems for uniqueness and path safety before creating any output file
+    std::vector<std::string> qnames(q_entries.size());
+    {
+        std::unordered_set<std::string> seen_qnames;
+        for (size_t qi = 0; qi < q_entries.size(); qi++) {
+            const auto& qe = q_entries[qi];
+            if (qe.qkey >= q_seqs.size() || qe.qkey >= q_hdrs.size() || !q_present[qe.qkey]) {
+                std::fprintf(stderr, "Query key %u out of range\n", qe.qkey);
+                return 1;
+            }
+            std::string qname = q_hdrs[qe.qkey];
+            size_t sp = qname.find_first_of(" \t");
+            if (sp != std::string::npos) qname = qname.substr(0, sp);
+            if (qname.empty() || qname == "." || qname == ".." || qname.find('/') != std::string::npos) {
+                std::fprintf(stderr, "FATAL invalid query name '%s' for qkey=%u\n", qname.c_str(), qe.qkey);
+                return 1;
+            }
+            if (!seen_qnames.insert(qname).second) {
+                std::fprintf(stderr, "FATAL duplicate query output stem '%s' (qkey=%u)\n", qname.c_str(), qe.qkey);
+                return 1;
+            }
+            qnames[qi] = std::move(qname);
         }
-        // Extract first whitespace token of query header
-        std::string qname = q_hdrs[qe.qkey];
-        size_t sp = qname.find_first_of(" \t");
-        if (sp != std::string::npos) qname = qname.substr(0, sp);
-        if (qname.empty() || qname == "." || qname == ".." || qname.find('/') != std::string::npos) {
-            std::fprintf(stderr, "FATAL invalid query name '%s' for qkey=%u\n", qname.c_str(), qe.qkey);
-            return 1;
-        }
+    }
+
+    for (size_t qi = 0; qi < q_entries.size(); qi++) {
+        const auto& qe = q_entries[qi];
+        const std::string& qname = qnames[qi];
 
         std::string qseq_rna = q_seqs[qe.qkey];
         std::string qseq_dna = qseq_rna;
@@ -998,7 +1013,9 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Parse alignment lines (excluding the single verified trailing NUL terminator)
+        // Parse alignment lines (excluding the single verified trailing NUL terminator).
+        // Strict empty-record contract: 0-hit query MUST be exactly 1 byte (`\0`);
+        // any non-empty record (`qe.len > 1`) MUST contain >=1 valid alignment line and no blank/whitespace lines!
         std::vector<AlnRow> rows;
         const char* p = payload.data();
         const char* end = payload.empty() ? p : (p + payload.size() - 1);
@@ -1007,7 +1024,11 @@ int main(int argc, char** argv) {
             const char* nl = static_cast<const char*>(std::memchr(p, '\n', static_cast<size_t>(end - p)));
             const char* lend = nl ? nl : end;
             while (lend > p && lend[-1] == '\r') lend--;
-            if (lend > p) {
+            if (lend == p) {
+                std::fprintf(stderr, "FATAL blank/whitespace-only line in resDB record for qkey=%u\n", qe.qkey);
+                return 1;
+            }
+            {
                 // Split by '\t'
                 std::vector<std::string> cols;
                 const char* c0 = p;
@@ -1051,6 +1072,11 @@ int main(int argc, char** argv) {
             }
             if (!nl) break;
             p = nl + 1;
+        }
+        if (qe.has_rec && qe.len > 1 && rows.empty()) {
+            std::fprintf(stderr, "FATAL non-empty resDB record (len=%zu) parsed 0 alignment rows for qkey=%u\n",
+                         qe.len, qe.qkey);
+            return 1;
         }
 
         // Fetch target accessions in ascending file-offset order (when sort_io=true) via O(1) hdr_idx + pread()
@@ -1231,15 +1257,30 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        // Write .a3m, .afa, and optional .dna.afa with strict open/write/flush/close + stat verification
+        // Write .a3m, .afa, and optional .dna.afa with strict pre-check + immediate cleanup registration
         {
             const std::string p_a3m = out_dir + "/" + qname + ".a3m";
             const std::string p_afa = out_dir + "/" + qname + ".afa";
             const std::string p_dna = out_dir + "/" + qname + ".dna.afa";
+            auto check_not_dir = [](const std::string& path) -> bool {
+                struct stat st{};
+                if (lstat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return false;
+                return true;
+            };
+            if (!check_not_dir(p_a3m) || !check_not_dir(p_afa) || (also_dna_afa && !check_not_dir(p_dna))) {
+                std::fprintf(stderr, "FATAL output file path occupied by directory for query %s\n", qname.c_str());
+                return 1;
+            }
+
             std::ofstream fa3m(p_a3m, std::ios::binary | std::ios::trunc);
+            if (fa3m.is_open()) created_outputs.push_back(p_a3m);
             std::ofstream fafa(p_afa, std::ios::binary | std::ios::trunc);
+            if (fafa.is_open()) created_outputs.push_back(p_afa);
             std::ofstream fdna;
-            if (also_dna_afa) fdna.open(p_dna, std::ios::binary | std::ios::trunc);
+            if (also_dna_afa) {
+                fdna.open(p_dna, std::ios::binary | std::ios::trunc);
+                if (fdna.is_open()) created_outputs.push_back(p_dna);
+            }
             if (!fa3m.is_open() || !fafa.is_open() || (also_dna_afa && !fdna.is_open())) {
                 std::fprintf(stderr, "FATAL failed to open output files for query %s in %s\n",
                              qname.c_str(), out_dir.c_str());
@@ -1272,16 +1313,14 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "FATAL output verification failed for query %s\n", qname.c_str());
                 return 1;
             }
-            created_outputs.push_back(p_a3m);
-            created_outputs.push_back(p_afa);
-            if (also_dna_afa) created_outputs.push_back(p_dna);
         }
         total_rows_exported += nk;
         total_raw_intervals += q_raw_intervals;
         total_unique_targets += q_unique_targets;
         total_pread_bytes += q_pread_bytes;
         std::ostringstream jss;
-        jss << "{\"query\": \"" << qname << "\", \"rows\": " << (nk + 1)
+        jss << "{\"qkey\": " << qe.qkey
+            << ", \"query\": \"" << qname << "\", \"rows\": " << (nk + 1)
             << ", \"hits\": " << nk
             << ", \"raw_intervals\": " << q_raw_intervals
             << ", \"unique_targets\": " << q_unique_targets
@@ -1301,7 +1340,7 @@ int main(int argc, char** argv) {
     uint64_t d_rchar = (rchar1 >= rchar0) ? (rchar1 - rchar0) : 0;
     uint64_t d_rbytes = (rbytes1 >= rbytes0) ? (rbytes1 - rbytes0) : 0;
     std::printf(
-        "{\"mode\": \"%s\", \"sort_io\": %s, \"queries\": %zu, \"total_hits\": %zu, "
+        "{\"schema_version\": 2, \"mode\": \"%s\", \"sort_io\": %s, \"queries\": %zu, \"total_hits\": %zu, "
         "\"total_raw_intervals\": %zu, \"total_unique_targets\": %zu, \"total_retained_rows\": %zu, "
         "\"logical_slice_mb\": %.3f, \"proc_rchar_mb\": %.3f, \"proc_read_bytes_mb\": %.3f, "
         "\"ru_minflt\": %ld, \"ru_majflt\": %ld, \"wall_s\": %.4f, \"per_query\": [",

@@ -704,12 +704,29 @@ class TestUltraRMSAUtils(unittest.TestCase):
 
             deduped = fe._dedup_native_a3m_records([
                 ("q", "ACGU"),
-                ("T1\t20\t0.8\t1e-2", "ACGU"),
-                ("T1\t50\t0.9\t1e-8", "ACGA"),
-                ("T2\t30\t0.8\t1e-4", "ACGG"),
+                ("T1\t20\t0.8\t1e-2\t0\t3\t4\t0\t3\t4", "ACGU"),
+                ("T1\t50\t0.9\t1e-8\t2\t3\t4\t2\t3\t4", "--GU"),
+                ("T1\t50\t0.9\t1e-8\t0\t1\t4\t0\t1\t4", "AC--"),
+                ("T2\t30\t0.8\t1e-4\t0\t3\t4\t0\t3\t4", "ACGG"),
             ])
             self.assertEqual([h.split("\t")[0] for h, _ in deduped], ["q", "T1", "T2"])
-            self.assertEqual(deduped[1][1], "ACGA")  # Keeps better evalue/bits hit!
+            self.assertEqual(deduped[1][1], "AC--")  # Matches C++ 4-coordinate tie-break!
+
+            # 6. Codex §45 4 edge cases: duplicate_stem, current_file_busy (0 leftover files), whitespace_record, tie parity
+            for extra_case in ("duplicate_stem", "current_file_busy", "whitespace_record"):
+                eout = d / f"extra_{extra_case}"
+                eout.mkdir()
+                make_mmseqs_db(d / "q_h", ["qa first", "qa second"] if extra_case == "duplicate_stem" else ["qa", "qb"], 12)
+                make_mmseqs_db(d / "res", [rs[0], "\n"] if extra_case == "whitespace_record" else rs, 5)
+                if extra_case == "current_file_busy":
+                    (eout / "qb.afa").mkdir()
+                pe = subprocess.run(
+                    [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(eout), "--mode", "dedup", "--verify-sha"],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(pe.returncode, 0, f"Extra case {extra_case} unexpectedly returned 0!")
+                leftover = [p.name for p in eout.iterdir() if p.is_file()]
+                self.assertEqual(leftover, [], f"Extra case {extra_case} left partial files: {leftover}")
 
 
 if __name__ == "__main__":

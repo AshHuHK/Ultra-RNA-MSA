@@ -49,11 +49,12 @@ class HitRecord:
         )
 
 
-def _detect_gpuserver_max_seqs(namespace: str = "") -> Optional[int]:
-    """Inspect local /proc/*/cmdline to detect running riboseek gpuserver --max-seqs capacity."""
+def _detect_gpuserver_instances(namespace: str = "") -> List[Dict[str, object]]:
+    """Inspect local /proc/*/cmdline to find ALL running riboseek gpuserver processes matching namespace."""
     proc_root = Path("/proc")
     if not proc_root.exists():
-        return None
+        return []
+    matches: List[Dict[str, object]] = []
     for pid_dir in proc_root.iterdir():
         if not pid_dir.name.isdigit():
             continue
@@ -66,6 +67,8 @@ def _detect_gpuserver_max_seqs(namespace: str = "") -> Optional[int]:
         argv = [tok.decode("utf-8", errors="replace") for tok in raw.split(b"\x00") if tok]
         if "gpuserver" not in argv:
             continue
+        g_idx = argv.index("gpuserver")
+        db_arg = argv[g_idx + 1] if g_idx + 1 < len(argv) and not argv[g_idx + 1].startswith("-") else ""
         ns_val = ""
         k_val: Optional[int] = None
         for i, tok in enumerate(argv):
@@ -77,32 +80,48 @@ def _detect_gpuserver_max_seqs(namespace: str = "") -> Optional[int]:
                 except ValueError:
                     pass
         if ns_val == (namespace or ""):
-            return k_val if k_val is not None else 300
-    return None
+            matches.append({
+                "pid": int(pid_dir.name),
+                "namespace": ns_val,
+                "max_seqs": k_val if k_val is not None else 300,
+                "db_arg": db_arg,
+            })
+    return matches
 
 
 def _dedup_native_a3m_records(
     a3m_recs: List[Tuple[str, str]],
 ) -> List[Tuple[str, str]]:
-    """Apply deterministic dedup-by-target-accession policy matching fast_resdb2a3m --mode dedup."""
+    """Apply deterministic dedup-by-target-accession matching fast_resdb2a3m --mode dedup exactly.
+
+    Uses full tie-break order: (evalue, -bits, acc, qStart0, qEnd0, tStart0, tEnd0, orig_idx).
+    """
     if len(a3m_recs) <= 1:
         return a3m_recs
     q_rec = a3m_recs[0]
-    scored: List[Tuple[Tuple[float, float, str, int], Tuple[str, str]]] = []
+    scored: List[Tuple[Tuple[float, float, str, int, int, int, int, int], Tuple[str, str]]] = []
     for idx, (hdr, seq) in enumerate(a3m_recs[1:]):
         toks = hdr.split("\t")
         acc = toks[0].split()[0] if toks else hdr.split()[0]
+        bits, ev = 0.0, 1.0
+        qs, qe, ts, te = 0, 0, 0, 0
         try:
-            # result2msa mode 6 header: acc \t bits \t seqid \t evalue ...
-            bits = float(toks[1]) if len(toks) >= 4 else 0.0
-            ev = float(toks[3]) if len(toks) >= 4 else 1.0
+            # result2msa mode 6 header: acc \t bits \t seqid \t evalue \t qStart0 \t qEnd0 \t qLen \t tStart0 \t tEnd0 \t tLen
+            if len(toks) >= 4:
+                bits = float(toks[1])
+                ev = float(toks[3])
+            if len(toks) >= 9:
+                qs = int(toks[4])
+                qe = int(toks[5])
+                ts = int(toks[7])
+                te = int(toks[8])
         except ValueError:
-            bits, ev = 0.0, 1.0
-        scored.append(((ev, -bits, acc, idx), (hdr, seq)))
+            pass
+        scored.append(((ev, -bits, acc, qs, qe, ts, te, idx), (hdr, seq)))
     scored.sort(key=lambda item: item[0])
     out = [q_rec]
     seen = set()
-    for (_, _, acc, _), rec in scored:
+    for (_, _, acc, _, _, _, _, _), rec in scored:
         if acc in seen:
             continue
         seen.add(acc)
@@ -442,12 +461,24 @@ def run_fast(
         if dbs.gpu_target_split_db:
             search_cmd += ["--target-split-db", dbs.gpu_target_split_db]
         if cfg.gpu_server:
-            server_k = (
-                cfg.gpu_server_max_seqs
-                if cfg.gpu_server_max_seqs is not None
-                else _detect_gpuserver_max_seqs(cfg.gpu_server_namespace)
-            )
-            if server_k is not None and int(server_k) < int(cfg.max_seqs):
+            if cfg.gpu_server_max_seqs is not None:
+                server_k = int(cfg.gpu_server_max_seqs)
+            else:
+                insts = _detect_gpuserver_instances(cfg.gpu_server_namespace)
+                if len(insts) != 1:
+                    raise ValueError(
+                        f"gpuserver pre-check failed: expected exactly 1 running gpuserver for "
+                        f"namespace={cfg.gpu_server_namespace!r}, found {len(insts)} ({insts}). "
+                        "Provide unique live gpuserver or explicit gpu_server_max_seqs."
+                    )
+                inst = insts[0]
+                expected_db = dbs.gpu_target_split_db or dbs.gpu_target_db
+                if inst["db_arg"] and Path(str(inst["db_arg"])).resolve() != Path(expected_db).resolve():
+                    raise ValueError(
+                        f"gpuserver DB mismatch: live server serves {inst['db_arg']} != requested {expected_db}"
+                    )
+                server_k = int(inst["max_seqs"])
+            if server_k < int(cfg.max_seqs):
                 raise ValueError(
                     f"gpuserver capacity mismatch: server --max-seqs={server_k} < requested client --max-seqs={cfg.max_seqs} "
                     f"(namespace={cfg.gpu_server_namespace!r}); restart gpuserver with --max-seqs >= {cfg.max_seqs} "
@@ -512,18 +543,30 @@ def run_fast(
                 check=True,
             )
             exp_meta = json.loads(exp_proc.stdout)
-            q_items = exp_meta.get("per_query", [])
-            q_stat = next((it for it in q_items if it.get("query") == q_name), q_items[0] if q_items else None)
-            if q_stat is None:
-                raise RuntimeError(f"fast_resdb2a3m JSON missing per_query entry for {q_name}")
-            raw_intervals_n = int(q_stat.get("raw_intervals", q_stat.get("hits", 0)))
-            unique_targets_n = int(q_stat.get("unique_targets", q_stat.get("hits", 0)))
-            retained_rows_n = int(q_stat.get("retained_rows", q_stat.get("hits", 0)))
+            if exp_meta.get("schema_version") != 2:
+                raise RuntimeError(f"Unsupported fast_resdb2a3m JSON schema_version: {exp_meta.get('schema_version')!r}")
+            q_items = exp_meta.get("per_query")
+            if not isinstance(q_items, list) or len(q_items) != 1:
+                raise RuntimeError(f"fast_resdb2a3m JSON expected exactly 1 per_query item, got {len(q_items) if isinstance(q_items, list) else type(q_items)}")
+            q_stat = q_items[0]
+            if q_stat.get("qkey") != 0 or q_stat.get("query") != q_name:
+                raise RuntimeError(f"fast_resdb2a3m JSON query mismatch: got {q_stat} expected qkey=0 query={q_name!r}")
+            for req_key in ("raw_intervals", "unique_targets", "retained_rows"):
+                if req_key not in q_stat:
+                    raise RuntimeError(f"fast_resdb2a3m JSON missing required field {req_key!r}: {q_stat}")
+            raw_intervals_n = int(q_stat["raw_intervals"])
+            unique_targets_n = int(q_stat["unique_targets"])
+            retained_rows_n = int(q_stat["retained_rows"])
 
             src_a3m = exp_dir / f"{q_name}.a3m"
             src_afa = exp_dir / f"{q_name}.afa"
             if not src_a3m.is_file() or src_a3m.stat().st_size == 0 or not src_afa.is_file() or src_afa.stat().st_size == 0:
                 raise RuntimeError(f"fast_resdb2a3m produced missing or empty outputs for {q_name}")
+            actual_afa_nonq = len(parse_fasta(src_afa)) - 1
+            if actual_afa_nonq != retained_rows_n:
+                raise RuntimeError(
+                    f"fast_resdb2a3m row-count mismatch for {q_name}: JSON retained_rows={retained_rows_n} != afa non-query rows={actual_afa_nonq}"
+                )
             shutil.copy2(src_a3m, out_a3m)
             shutil.copy2(src_afa, out_afa)
             timings["fast_export_s"] = round(time.monotonic() - tm0, 3)

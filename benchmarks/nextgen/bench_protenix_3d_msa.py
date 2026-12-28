@@ -194,6 +194,8 @@ def predict_and_score(
     n_sample: int = 5,
     seed: int = 42,
     dtype: str = "bf16",
+    eval_mask: Optional[np.ndarray] = None,
+    save_coords_path: Optional[Path] = None,
 ) -> Dict[str, object]:
     rna_entry: Dict[str, object] = {"sequence": seq, "count": 1}
     a3m_meta: Dict[str, object] = {"a3m_path": None, "a3m_sha256": None, "a3m_rows": 1}
@@ -303,42 +305,99 @@ def predict_and_score(
     torch.cuda.synchronize(device)
     infer_s = time.perf_counter() - t0
 
-    coords = pred["coordinate"].detach().float().cpu().numpy()  # [N_sample, N_atom, 3]
+    coords = pred["coordinate"].detach().float().cpu().numpy().astype(np.float64)  # [N_sample, N_atom, 3]
     c1_mask = np.array([str(a).strip() == "C1'" for a in atom_array.atom_name])
-    assert int(c1_mask.sum()) == len(ref_c1), f"{name}: C1' count {c1_mask.sum()} != ref {len(ref_c1)}"
+    c1_res_names = [str(r).strip() for r in atom_array.res_name[c1_mask]]
+    seq_norm = [c for c in seq.upper().replace("T", "U")]
+    if c1_res_names != seq_norm:
+        raise ValueError(
+            f"{name}: predicted C1' residue sequence mismatch (len {len(c1_res_names)} vs {len(seq_norm)})"
+        )
 
-    # Extract per-sample confidence ranking score if available
-    plddt_vals = None
+    c1_coords_full = coords[:, c1_mask, :]  # [N_sample, L_seq, 3] float64 in Angstroms
+    if eval_mask is not None:
+        mask_arr = np.asarray(eval_mask, dtype=bool)
+        if mask_arr.shape != (len(seq_norm),):
+            raise ValueError(f"{name}: eval_mask shape {mask_arr.shape} != ({len(seq_norm)},)")
+        eval_indices = np.flatnonzero(mask_arr)
+        c1_eval = c1_coords_full[:, eval_indices, :]
+    else:
+        eval_indices = np.arange(len(seq_norm), dtype=np.int64)
+        c1_eval = c1_coords_full
+
+    if c1_eval.shape[1] != len(ref_c1):
+        raise ValueError(f"{name}: evaluated C1' count {c1_eval.shape[1]} != ref {len(ref_c1)}")
+
+    coords_meta: Optional[Dict[str, object]] = None
+    if save_coords_path is not None:
+        save_coords_path = Path(save_coords_path)
+        save_coords_path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(save_coords_path, c1_coords_full, allow_pickle=False)
+        coords_meta = {
+            "path": str(save_coords_path),
+            "shape": list(c1_coords_full.shape),
+            "dtype": str(c1_coords_full.dtype),
+            "units": "angstrom",
+            "eval_indices": eval_indices.tolist(),
+            "sha256": hashlib.sha256(save_coords_path.read_bytes()).hexdigest(),
+        }
+
+    # Extract per-sample unrounded confidence strictly from fixed field (ZERO silent fallback to ranking_score or 0.0!)
+    conf_field = None
+    conf_vals: List[float] = []
     if "summary_confidence" in pred and isinstance(pred["summary_confidence"], list):
-        plddt_vals = [float(sc.get("plddt", sc.get("ranking_score", 0.0))) for sc in pred["summary_confidence"]]
+        if len(pred["summary_confidence"]) != coords.shape[0]:
+            raise RuntimeError(f"{name}: summary_confidence count {len(pred['summary_confidence'])} != {coords.shape[0]}")
+        if all(isinstance(sc, dict) and "plddt" in sc for sc in pred["summary_confidence"]):
+            conf_field = "summary_confidence.plddt"
+            conf_vals = [float(sc["plddt"]) for sc in pred["summary_confidence"]]
+        else:
+            raise KeyError(f"{name}: missing required 'plddt' key in summary_confidence (silent fallback forbidden)")
     elif "plddt" in pred:
         p_arr = pred["plddt"].detach().float().cpu().numpy()
-        plddt_vals = [float(p_arr[i].mean()) for i in range(coords.shape[0])]
+        conf_field = "pred.plddt.mean"
+        conf_vals = [float(p_arr[i].mean()) for i in range(coords.shape[0])]
+    else:
+        raise KeyError(f"{name}: no required 'plddt' confidence output found in Protenix prediction")
 
+    if any(not np.isfinite(v) for v in conf_vals):
+        raise ValueError(f"{name}: non-finite confidence values in {conf_field}: {conf_vals}")
+
+    # Preserve FULL unrounded float64 metrics; tie-break deterministically by lowest sample_idx
     sample_metrics = []
     for si in range(coords.shape[0]):
-        pc1 = coords[si, c1_mask, :]
-        tm = rna_tm_score(pc1, ref_c1)
-        ld = rna_c1_lddt30(pc1, ref_c1)
-        rm = kabsch_rmsd(pc1, ref_c1)
-        sc = plddt_vals[si] if plddt_vals is not None else 0.0
-        sample_metrics.append({"tm": round(tm, 4), "lddt30": round(ld, 4), "rmsd": round(rm, 3), "plddt": round(sc, 4)})
+        pc1 = c1_eval[si]
+        tm = float(rna_tm_score(pc1, ref_c1))
+        ld = float(rna_c1_lddt30(pc1, ref_c1))
+        rm = float(kabsch_rmsd(pc1, ref_c1))
+        sc = float(conf_vals[si])
+        sample_metrics.append({
+            "sample_idx": si,
+            "tm": tm,
+            "lddt30": ld,
+            "rmsd": rm,
+            "plddt": sc,
+            "confidence_field": conf_field,
+        })
 
-    best_by_tm = max(sample_metrics, key=lambda m: m["tm"])
-    top1_by_conf = max(sample_metrics, key=lambda m: m["plddt"]) if plddt_vals is not None else sample_metrics[0]
+    top1_by_conf = max(sample_metrics, key=lambda m: (m["plddt"], -m["sample_idx"]))
+    best_by_tm = max(sample_metrics, key=lambda m: (m["tm"], -m["sample_idx"]))
 
     return {
+        "seed": int(seed),
         "msa_depth_fed": msa_depth_pre,
         "a3m_meta": a3m_meta,
         "pre_forward_features": pre_forward,
         "msa_module_recycle_trace": recycle_trace,
-        "feat_s": round(feat_s, 2),
-        "infer_s": round(infer_s, 2),
+        "coords_meta": coords_meta,
+        "confidence_field": conf_field,
+        "feat_s": float(feat_s),
+        "infer_s": float(infer_s),
         "top1_by_plddt": top1_by_conf,
         "best_of_5": best_by_tm,
-        "mean_tm": round(float(np.mean([m["tm"] for m in sample_metrics])), 4),
-        "mean_lddt30": round(float(np.mean([m["lddt30"] for m in sample_metrics])), 4),
-        "mean_rmsd": round(float(np.mean([m["rmsd"] for m in sample_metrics])), 3),
+        "mean_tm": float(np.mean([m["tm"] for m in sample_metrics])),
+        "mean_lddt30": float(np.mean([m["lddt30"] for m in sample_metrics])),
+        "mean_rmsd": float(np.mean([m["rmsd"] for m in sample_metrics])),
         "samples": sample_metrics,
     }
 
