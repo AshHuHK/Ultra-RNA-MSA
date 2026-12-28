@@ -1,0 +1,322 @@
+{
+  "pilot_r_dev_opt7": {
+    "r_le300_01": {
+      "wall_s": 38.812189146,
+      "exit_code": 0,
+      "stage_totals_s": {
+        "stage:rfam pre-screening": 2.237943,
+        "cmd:cmscan": 1.442445,
+        "cmd:rfam_map_copy": 0.129729,
+        "stage:blastn pre-screening": 2.9e-05,
+        "cmd:blastn": 1.322197,
+        "cmd:blastdbcmd": 0.666521,
+        "cmd:trimBlastN": 0.234394,
+        "cmd:cdhit": 0.314883,
+        "stage:": 4.122823,
+        "stage:making covariance model from local alignment of 803 sequences by nhmmer": 3.5e-05,
+        "cmd:qnhmmer": 0.240304,
+        "cmd:hhfilter": 0.909735,
+        "cmd:RNAfold": 0.065019,
+        "cmd:cmbuild": 0.146584,
+        "cmd:cmcalibrate": 12.260736,
+        "stage:cmsearch hits from cmscan and blastn": 8.2e-05,
+        "cmd:qcmsearch_A": 5.925921,
+        "stage:cmsearch hits from cmsearch": 2.7e-05,
+        "cmd:qcmsearch_db": 8.583799,
+        "exit:output cmsearch.1.afa (Nf>=129.092) as final MSA": 0.127454
+      },
+      "outputs": {
+        "query.afa": {
+          "bytes": 509628,
+          "sha256": "1a535b46bcccdb9e8fb68842a5237db410740158f0df373f817d2034c22ef996"
+        },
+        "query.cm": {
+          "bytes": 60694,
+          "sha256": "92f9957a29ab5b6f3841d0946d217b9ec4e349256a10afa36bf2ac5a8e9ae0e9"
+        },
+        "query.cmsearch.1.afa.gz": {
+          "bytes": 132659,
+          "sha256": "d7dc2768d2dfd9c3c2557dd3d58b967ca85716ab5acd2986ac6cf7eef3f92d67"
+        },
+        "query.cmsearch.afa.gz": {
+          "bytes": 19850,
+          "sha256": "188751e7f998f58bf8656592ef5191a3c2bad8f116b6fbadf9e62d62930f363d"
+        },
+        "query.db.gz": {
+          "bytes": 21689,
+          "sha256": "f1c2685c58259c2fc33e13568242f27105d892964423b98c2ff65d0defb48ea8"
+        },
+        "query.db1.gz": {
+          "bytes": 150242,
+          "sha256": "330e9647b129f1741bb2b9a48907aded9b8b8f82c0dcd06f2976ef7206f353c9"
+        },
+        "query.dbn": {
+          "bytes": 87,
+          "sha256": "d970a8b75a8fc8d59a64278ec30dd67ba8f6e023823a9d8e71d4e8d7f81303fc"
+        }
+      }
+    },
+    "r_b301_450_01": {
+      "wall_s": 230.266195343,
+      "exit_code": 0,
+      "stage_totals_s": {
+        "stage:rfam pre-screening": 2.607852,
+        "cmd:blastdbcmd": 0.542542,
+        "cmd:trimBlastN": 0.233399,
+        "cmd:rfam_map_copy": 0.087203,
+        "stage:blastn pre-screening": 1e-05,
+        "cmd:blastn": 2.615596,
+        "cmd:cdhit": 0.521514,
+        "stage:": 2.415845,
+        "stage:making covariance model from local alignment of 33 sequences by nhmmer": 3.9e-05,
+        "cmd:qnhmmer": 1.365459,
+        "cmd:hhfilter": 0.358605,
+        "cmd:RNAfold": 0.135935,
+        "cmd:cmbuild": 2.899583,
+        "cmd:cmcalibrate": 154.239294,
+        "stage:cmsearch hits from cmscan and blastn": 6.2e-05,
+        "cmd:qcmsearch_A": 23.427271,
+        "stage:cmsearch hits from cmsearch": 3.8e-05,
+        "cmd:qcmsearch_db": 24.415061,
+        "exit:output cmsearch.2.afa (Nf=0.475665) as final MSA A": 0.015195,
+        "stage:alternative covariance model without nhmmer": 1.4e-05,
+        "exit:output cmsearch.b1.afa (Nf=0.264258) as final MSA B": 14.174998,
+        "exit:output /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_r_dev_opt7_r_b301_450_01/query.b.afa.gz as final MSA": 0.133929
+      },
+      "outputs": {
+        "query.a.afa.gz": {
+          "bytes": 899,
+          "sha256": "e40103c0175d491a2e10ed9d7d74cc257b89840d9498d13d2e8edf1a9a34a6ef"
+        },
+        "query.afa": {
+          "bytes": 25952,
+          "sha256": "fac8507a646cb7f739cf65dfdea7870a8b51f05187e96eb079f5c61be3a16bb5"
+        },
+        "query.b.afa.gz": {
+          "bytes": 3793,
+          "sha256": "d71888d6f4c670168a75fdfe9c5cd23844c40c8d6c09ae3307914d0f0c6db791"
+        },
+        "query.b0.cm": {
+          "bytes": 237487,
+          "sha256": "80f2dba11b23c306f29ebd7a29885cd4349aa535e98447b673cf69096a71a136"
+        },
+        "query.b1.cm": {
+          "bytes": 237487,
+          "sha256": "f1e7540d71f58528bbfb4430ca107ce4e8cf93643525f2276874e39bb5cfbe53"
+        },
+        "query.cm": {
+          "bytes": 237492,
+          "sha256": "c9cccee1e659d2e709cc733a78d517e02bdc495a84b899f8269bb002ab3ac90e"
+        },
+        "query.cmsearch.1.afa.gz": {
+          "bytes": 384,
+          "sha256": "eb0228411701def7e66a8edc2f670524dcac6adfe351ba5a8f6bac61a3df285f"
+        },
+        "query.cmsearch.2.afa.gz": {
+          "bytes": 899,
+          "sha256": "e40103c0175d491a2e10ed9d7d74cc257b89840d9498d13d2e8edf1a9a34a6ef"
+        },
+        "query.cmsearch.afa.gz": {
+          "bytes": 172,
+          "sha256": "e0951c14930541577fd5a6f908e3d6e44be9cfa17cf025c95b2e840b5bf553a6"
+        },
+        "query.cmsearch.b0.afa.gz": {
+          "bytes": 2858,
+          "sha256": "55630cf1c9137968b47716e180d87eb92e2ba1990a24e750808722e99ddf3681"
+        },
+        "query.cmsearch.b1.afa.gz": {
+          "bytes": 3793,
+          "sha256": "d71888d6f4c670168a75fdfe9c5cd23844c40c8d6c09ae3307914d0f0c6db791"
+        },
+        "query.contact.txt": {
+          "bytes": 265,
+          "sha256": "2d6074af0548d3bbe8a0182b2b94e81c19a9399d4d347e05db6bb3f7593c898d"
+        },
+        "query.db.gz": {
+          "bytes": 5959,
+          "sha256": "36a6f582d71c38ce5b12369f5e61d411df5f46d4671b79d22b45b73f86cfe43c"
+        },
+        "query.db1.gz": {
+          "bytes": 1963,
+          "sha256": "aa53450ad0f2d4ad317c88b6cdf2c6b6cf59ffc4a2d786882c2bbd422ffb7bd6"
+        },
+        "query.db2.gz": {
+          "bytes": 8890,
+          "sha256": "2651a63a2397406794357d39111098141fa8f3b12b716f414250bae609e8badc"
+        },
+        "query.dbn": {
+          "bytes": 359,
+          "sha256": "2b186c3b7db04595ca35f931f8380c2dbb86bc72bce10d3a01860364bc50e718"
+        }
+      }
+    },
+    "r_gt450_01": {
+      "wall_s": 911.917549782,
+      "exit_code": 0,
+      "stage_totals_s": {
+        "stage:rfam pre-screening": 2.935078,
+        "cmd:cmscan": 1.515758,
+        "cmd:rfam_map_copy": 0.2168,
+        "stage:blastn pre-screening": 3.8e-05,
+        "cmd:blastn": 11.449933,
+        "cmd:cdhit": 1.736102,
+        "stage:": 188.684374,
+        "stage:making covariance model from local alignment of 66621 sequences by nhmmer": 0.000111,
+        "cmd:qnhmmer": 20.080275,
+        "cmd:hhfilter": 17.659382,
+        "cmd:RNAfold": 0.233023,
+        "cmd:cmbuild": 2.398966,
+        "cmd:cmcalibrate": 97.473523,
+        "stage:cmsearch hits from cmscan and blastn": 7.7e-05,
+        "cmd:qcmsearch_A": 540.876667,
+        "stage:cmsearch hits from cmsearch": 3.6e-05,
+        "cmd:qcmsearch_db": 26.079436,
+        "exit:output cmsearch.1.afa (Nf>=39.7005) as final MSA": 0.329889
+      },
+      "outputs": {
+        "query.afa": {
+          "bytes": 3187868,
+          "sha256": "7690f00ae7dc33db1a9e527e494d4ecfcb8851b59dbc3ecef134d2a62b4c2902"
+        },
+        "query.cm": {
+          "bytes": 337881,
+          "sha256": "4b9cfc2bb39c904ce309f850d313182e104db74fcf990fefa32239b18469e339"
+        },
+        "query.cmsearch.1.afa.gz": {
+          "bytes": 695175,
+          "sha256": "88b4649af784f887db9401cd2d8f6a582c326696d1b912e83d6f1471f5538e73"
+        },
+        "query.cmsearch.afa.gz": {
+          "bytes": 789041,
+          "sha256": "d775574c78e39388a6e6de62fc96db886e0a526b1b4f514c7cc110fa8de6617e"
+        },
+        "query.db.gz": {
+          "bytes": 5525917,
+          "sha256": "813a2feeab84e129d06d136bc41216b1edad1573cda3999410af7c297002c488"
+        },
+        "query.db1.gz": {
+          "bytes": 8852502,
+          "sha256": "2b52b7f73edb54ce64a43611f27c282a7d702490275438473c3aaeea35ab591c"
+        },
+        "query.dbn": {
+          "bytes": 505,
+          "sha256": "1bc3f8ec3f234e34cdcbb69cb91a8f1b9a3771e626bb44dbb3ae61927a16fffe"
+        }
+      }
+    }
+  },
+  "pilot_i_dev_v4_2mb": {
+    "schema_version": 1,
+    "target": "I",
+    "mode": "F",
+    "tier": "A",
+    "created_at_utc": "2026-12-28T09:05:03Z",
+    "argv": [
+      "taskset",
+      "-c",
+      "56-79",
+      "/usr/bin/python3",
+      "-m",
+      "infernal_gpu.cli",
+      "search",
+      "--cm-lib",
+      "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_i_dev/pilot_i_20.cm",
+      "--n-models",
+      "20",
+      "--fasta",
+      "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/pilot_i_dev/dev_target_2mb.fa",
+      "--infernal-bin",
+      "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/infernal-gpu-opt/bin_k6v3b",
+      "--parallel",
+      "4",
+      "--jobs",
+      "4",
+      "--poll-s",
+      "0.02",
+      "--out-dir",
+      "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_dev_v4_2mb/igpu_out"
+    ],
+    "cpus": "56-79",
+    "inputs": {
+      "cm_lib": {
+        "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_i_dev/pilot_i_20.cm",
+        "sha256": "d563560bd4777212c750f0cc8dadc249479381ca8995ff52087e9b61c0b41253"
+      },
+      "fasta": {
+        "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/pilot_i_dev/dev_target_2mb.fa",
+        "sha256": "5caa233e53ae81477d357d19e35fd9f7b3618f05e87497c57a7de3df664863ce"
+      },
+      "n_models": 20,
+      "parallel": 4,
+      "jobs": 4,
+      "poll_s": 0.02
+    },
+    "timing": {
+      "exit_code": 0,
+      "t0_mono_ns": 32767999979286175,
+      "t1_mono_ns": 32768166181406944,
+      "wall_s": 166.202120769,
+      "events": []
+    },
+    "cgroup_before": {
+      "cpu_stat": {
+        "usage_usec": 11753358630010,
+        "user_usec": 8585266757775,
+        "system_usec": 3168091872235,
+        "nr_periods": 40645061,
+        "nr_throttled": 2157251,
+        "throttled_usec": 13567008015885
+      },
+      "cpu.max": "2400000 100000",
+      "memory.current": "92620292096",
+      "memory.max": "241591910400"
+    },
+    "cgroup_after": {
+      "cpu_stat": {
+        "usage_usec": 11754619581872,
+        "user_usec": 8586413136252,
+        "system_usec": 3168206445619,
+        "nr_periods": 40646724,
+        "nr_throttled": 2157408,
+        "throttled_usec": 13567043950483
+      },
+      "cpu.max": "2400000 100000",
+      "memory.current": "93464731648",
+      "memory.max": "241591910400"
+    },
+    "cgroup_delta": {
+      "nr_throttled": 157,
+      "throttled_usec": 35934598,
+      "usage_usec": 1260951862
+    },
+    "gpu_before": {
+      "raw": "NVIDIA H800, 550.144.03, 1 MiB, 80995 MiB, 0 %, 33, 131.90 W"
+    },
+    "gpu_after": {
+      "raw": "NVIDIA H800, 550.144.03, 4 MiB, 80992 MiB, 0 %, 25, 73.59 W"
+    },
+    "outputs": {
+      "hits.tbl": {
+        "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_dev_v4_2mb/igpu_out/hits.tbl",
+        "bytes": 417266,
+        "sha256": "b2fc05a22028b09faeefffbff9ae73af892c0b2ff4527b376a0c0bc5172f27ad"
+      },
+      "refined_hits.tsv": {
+        "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_dev_v4_2mb/igpu_out/refined_hits.tsv",
+        "bytes": 283313,
+        "sha256": "0084540223ff19707e9eba36f64d2e54af627ff436b0ca00dcfbc9486305e1d5"
+      },
+      "candidates.tsv": {
+        "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_dev_v4_2mb/igpu_out/candidates.tsv",
+        "bytes": 673797,
+        "sha256": "47f16f93d585e4e7033d4eda9c7ecb67d242a145794a55a7337c0e80ca62af8f"
+      },
+      "summary.json": {
+        "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_dev_v4_2mb/igpu_out/summary.json",
+        "bytes": 2614,
+        "sha256": "918d8be09b0f526bb42d466b8bfa586e1cc5f0a524a369feb675c148efc79f66"
+      }
+    },
+    "complete": true
+  }
+}

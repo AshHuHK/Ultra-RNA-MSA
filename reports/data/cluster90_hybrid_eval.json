@@ -1,0 +1,405 @@
+{
+  "clustering": {
+    "tool": "riboseek easy-linclust",
+    "params": "--min-seq-id 0.9 -c 0.8 --cov-mode 0 --dbtype 2 --threads 24",
+    "raw_seqs": 526423,
+    "rep_seqs": 323818,
+    "compression_seq_pct": 61.51,
+    "linclust_s": 96.038,
+    "gpu_index_build_s": 9.203
+  },
+  "gpu_timings": {
+    "single_r_le300_01": {
+      "tag": "single_r_le300_01",
+      "max_seqs": 5000,
+      "evalue": "1e-3",
+      "search_s": 4.438,
+      "msa_tsv_s": 0.246,
+      "total_s": 4.683,
+      "hit_lines": 184
+    },
+    "single_r_b301_450_01": {
+      "tag": "single_r_b301_450_01",
+      "max_seqs": 5000,
+      "evalue": "1e-3",
+      "search_s": 6.428,
+      "msa_tsv_s": 0.213,
+      "total_s": 6.641,
+      "hit_lines": 1
+    },
+    "single_r_gt450_01": {
+      "tag": "single_r_gt450_01",
+      "max_seqs": 5000,
+      "evalue": "1e-3",
+      "search_s": 7.69,
+      "msa_tsv_s": 0.336,
+      "total_s": 8.026,
+      "hit_lines": 5506
+    },
+    "batch3_default": {
+      "tag": "batch3_default",
+      "max_seqs": 5000,
+      "evalue": "1e-3",
+      "search_s": 9.019,
+      "msa_tsv_s": 0.315,
+      "total_s": 9.334,
+      "hit_lines": 5691
+    },
+    "batch3_loose": {
+      "tag": "batch3_loose",
+      "max_seqs": 10000,
+      "evalue": "10",
+      "search_s": 13.199,
+      "msa_tsv_s": 0.433,
+      "total_s": 13.632,
+      "hit_lines": 11413
+    }
+  },
+  "per_query": {
+    "r_le300_01": {
+      "L": 86,
+      "opt7_baseline": {
+        "wall_s": 38.81,
+        "a1_wall_s": 1129.13,
+        "afa_rows": 4418,
+        "unique_accs": 4373,
+        "distinct_90pct_clusters_in_afa": 4062,
+        "query_db_unique_accs": 801,
+        "distinct_90pct_clusters_in_db": 746,
+        "fastNf": 244.785,
+        "protenix_rna_unpair": 4418,
+        "protenix_del_mean_sum": 0.0
+      },
+      "modes": {
+        "c90_default_5000_e1e3": {
+          "riboseek90_direct": {
+            "gpu_s": 4.683,
+            "hits_unique_reps": 184,
+            "a3m_rows": 185,
+            "fastNf": 7.677,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "163/4373",
+              "direct_seq_recall": 0.0373,
+              "cluster_member_overlap": "170/4373",
+              "cluster_member_recall": 0.0389,
+              "distinct_cluster_overlap": "165/4062",
+              "distinct_cluster_recall": 0.0406
+            },
+            "protenix_rna_unpair": 169,
+            "protenix_del_mean_sum": 3.225,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.5272,
+              "mean_cosine": 0.872
+            }
+          },
+          "hybrid_riboseek90_to_qcmsearch": {
+            "riboseek_s": 4.683,
+            "extract_s": 0.0,
+            "qcmsearch_s": 0.387,
+            "total_s": 5.07,
+            "speedup_vs_opt7": 7.65,
+            "speedup_vs_a1": 222.71,
+            "cands_in": 184,
+            "afa_rows": 192,
+            "cm_unique_reps": 184,
+            "fastNf": 7.723,
+            "nf_ratio_vs_opt7": 0.0316,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "163/4373",
+              "direct_seq_recall": 0.0373,
+              "cluster_member_overlap": "170/4373",
+              "cluster_member_recall": 0.0389,
+              "distinct_cluster_overlap": "165/4062",
+              "distinct_cluster_recall": 0.0406
+            },
+            "protenix_rna_unpair": 179,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.4783,
+              "mean_cosine": 0.8958
+            }
+          }
+        },
+        "c90_loose_10000_e10": {
+          "riboseek90_direct": {
+            "gpu_s": 13.632,
+            "hits_unique_reps": 827,
+            "a3m_rows": 835,
+            "fastNf": 33.51,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "659/4373",
+              "direct_seq_recall": 0.1507,
+              "cluster_member_overlap": "700/4373",
+              "cluster_member_recall": 0.1601,
+              "distinct_cluster_overlap": "664/4062",
+              "distinct_cluster_recall": 0.1635
+            },
+            "protenix_rna_unpair": 748,
+            "protenix_del_mean_sum": 4.333,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.4564,
+              "mean_cosine": 0.8968
+            }
+          },
+          "hybrid_riboseek90_to_qcmsearch": {
+            "riboseek_s": 13.632,
+            "extract_s": 0.002,
+            "qcmsearch_s": 0.757,
+            "total_s": 14.391,
+            "speedup_vs_opt7": 2.7,
+            "speedup_vs_a1": 78.46,
+            "cands_in": 827,
+            "afa_rows": 851,
+            "cm_unique_reps": 784,
+            "fastNf": 37.444,
+            "nf_ratio_vs_opt7": 0.153,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "655/4373",
+              "direct_seq_recall": 0.1498,
+              "cluster_member_overlap": "696/4373",
+              "cluster_member_recall": 0.1592,
+              "distinct_cluster_overlap": "660/4062",
+              "distinct_cluster_recall": 0.1625
+            },
+            "protenix_rna_unpair": 767,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.3623,
+              "mean_cosine": 0.9281
+            }
+          }
+        }
+      }
+    },
+    "r_b301_450_01": {
+      "L": 358,
+      "opt7_baseline": {
+        "wall_s": 230.27,
+        "a1_wall_s": 1059.01,
+        "afa_rows": 66,
+        "unique_accs": 46,
+        "distinct_90pct_clusters_in_afa": 46,
+        "query_db_unique_accs": 29,
+        "distinct_90pct_clusters_in_db": 29,
+        "fastNf": 1.529,
+        "protenix_rna_unpair": 66,
+        "protenix_del_mean_sum": 0.0
+      },
+      "modes": {
+        "c90_default_5000_e1e3": {
+          "riboseek90_direct": {
+            "gpu_s": 6.641,
+            "hits_unique_reps": 1,
+            "a3m_rows": 2,
+            "fastNf": 0.053,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "0/46",
+              "direct_seq_recall": 0.0,
+              "cluster_member_overlap": "0/46",
+              "cluster_member_recall": 0.0,
+              "distinct_cluster_overlap": "0/46",
+              "distinct_cluster_recall": 0.0
+            },
+            "protenix_rna_unpair": 1,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 1.6146,
+              "mean_cosine": 0.2514
+            }
+          },
+          "hybrid_riboseek90_to_qcmsearch": {
+            "riboseek_s": 6.641,
+            "extract_s": 0.0,
+            "qcmsearch_s": 0.271,
+            "total_s": 6.912,
+            "speedup_vs_opt7": 33.31,
+            "speedup_vs_a1": 153.21,
+            "cands_in": 1,
+            "afa_rows": 2,
+            "cm_unique_reps": 1,
+            "fastNf": 0.053,
+            "nf_ratio_vs_opt7": 0.0347,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "0/46",
+              "direct_seq_recall": 0.0,
+              "cluster_member_overlap": "0/46",
+              "cluster_member_recall": 0.0,
+              "distinct_cluster_overlap": "0/46",
+              "distinct_cluster_recall": 0.0
+            },
+            "protenix_rna_unpair": 1,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 1.6146,
+              "mean_cosine": 0.2514
+            }
+          }
+        },
+        "c90_loose_10000_e10": {
+          "riboseek90_direct": {
+            "gpu_s": 13.632,
+            "hits_unique_reps": 44,
+            "a3m_rows": 46,
+            "fastNf": 0.215,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "4/46",
+              "direct_seq_recall": 0.087,
+              "cluster_member_overlap": "4/46",
+              "cluster_member_recall": 0.087,
+              "distinct_cluster_overlap": "4/46",
+              "distinct_cluster_recall": 0.087
+            },
+            "protenix_rna_unpair": 42,
+            "protenix_del_mean_sum": 3.595,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.4316,
+              "mean_cosine": 0.926
+            }
+          },
+          "hybrid_riboseek90_to_qcmsearch": {
+            "riboseek_s": 13.632,
+            "extract_s": 0.002,
+            "qcmsearch_s": 3.822,
+            "total_s": 17.456,
+            "speedup_vs_opt7": 13.19,
+            "speedup_vs_a1": 60.67,
+            "cands_in": 44,
+            "afa_rows": 5,
+            "cm_unique_reps": 4,
+            "fastNf": 0.211,
+            "nf_ratio_vs_opt7": 0.138,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "3/46",
+              "direct_seq_recall": 0.0652,
+              "cluster_member_overlap": "3/46",
+              "cluster_member_recall": 0.0652,
+              "distinct_cluster_overlap": "3/46",
+              "distinct_cluster_recall": 0.0652
+            },
+            "protenix_rna_unpair": 4,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.6428,
+              "mean_cosine": 0.8592
+            }
+          }
+        }
+      }
+    },
+    "r_gt450_01": {
+      "L": 504,
+      "opt7_baseline": {
+        "wall_s": 911.92,
+        "a1_wall_s": 6936.37,
+        "afa_rows": 5971,
+        "unique_accs": 5970,
+        "distinct_90pct_clusters_in_afa": 5711,
+        "query_db_unique_accs": 66597,
+        "distinct_90pct_clusters_in_db": 20788,
+        "fastNf": 39.7,
+        "protenix_rna_unpair": 5971,
+        "protenix_del_mean_sum": 0.0
+      },
+      "modes": {
+        "c90_default_5000_e1e3": {
+          "riboseek90_direct": {
+            "gpu_s": 8.026,
+            "hits_unique_reps": 5505,
+            "a3m_rows": 5507,
+            "fastNf": 17.919,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "1434/5970",
+              "direct_seq_recall": 0.2402,
+              "cluster_member_overlap": "1911/5970",
+              "cluster_member_recall": 0.3201,
+              "distinct_cluster_overlap": "1774/5711",
+              "distinct_cluster_recall": 0.3106
+            },
+            "protenix_rna_unpair": 5448,
+            "protenix_del_mean_sum": 15.23,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.2394,
+              "mean_cosine": 0.9684
+            }
+          },
+          "hybrid_riboseek90_to_qcmsearch": {
+            "riboseek_s": 8.026,
+            "extract_s": 0.017,
+            "qcmsearch_s": 22.415,
+            "total_s": 30.458,
+            "speedup_vs_opt7": 29.94,
+            "speedup_vs_a1": 227.74,
+            "cands_in": 5505,
+            "afa_rows": 5516,
+            "cm_unique_reps": 5505,
+            "fastNf": 19.131,
+            "nf_ratio_vs_opt7": 0.4819,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "1434/5970",
+              "direct_seq_recall": 0.2402,
+              "cluster_member_overlap": "1911/5970",
+              "cluster_member_recall": 0.3201,
+              "distinct_cluster_overlap": "1774/5711",
+              "distinct_cluster_recall": 0.3106
+            },
+            "protenix_rna_unpair": 5476,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.1873,
+              "mean_cosine": 0.9833
+            }
+          }
+        },
+        "c90_loose_10000_e10": {
+          "riboseek90_direct": {
+            "gpu_s": 13.632,
+            "hits_unique_reps": 10531,
+            "a3m_rows": 10535,
+            "fastNf": 28.467,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "2772/5970",
+              "direct_seq_recall": 0.4643,
+              "cluster_member_overlap": "3613/5970",
+              "cluster_member_recall": 0.6052,
+              "distinct_cluster_overlap": "3419/5711",
+              "distinct_cluster_recall": 0.5987
+            },
+            "protenix_rna_unpair": 10441,
+            "protenix_del_mean_sum": 14.737,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.2092,
+              "mean_cosine": 0.9735
+            }
+          },
+          "hybrid_riboseek90_to_qcmsearch": {
+            "riboseek_s": 13.632,
+            "extract_s": 0.032,
+            "qcmsearch_s": 42.038,
+            "total_s": 55.702,
+            "speedup_vs_opt7": 16.37,
+            "speedup_vs_a1": 124.53,
+            "cands_in": 10531,
+            "afa_rows": 10542,
+            "cm_unique_reps": 10528,
+            "fastNf": 30.11,
+            "nf_ratio_vs_opt7": 0.7584,
+            "recall_vs_opt7": {
+              "direct_seq_overlap": "2772/5970",
+              "direct_seq_recall": 0.4643,
+              "cluster_member_overlap": "3613/5970",
+              "cluster_member_recall": 0.6052,
+              "distinct_cluster_overlap": "3419/5711",
+              "distinct_cluster_recall": 0.5987
+            },
+            "protenix_rna_unpair": 10469,
+            "protenix_del_mean_sum": 0.0,
+            "protenix_profile_vs_opt7": {
+              "mean_L1_per_pos": 0.1521,
+              "mean_cosine": 0.9887
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,3782 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7baeb3d..49fe6a3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -10,14 +10,14 @@ set(CMAKE_CUDA_STANDARD 14)
+ set(CMAKE_CXX_STANDARD 14)
+ find_package(Threads REQUIRED)
+ 
+-set(ENGINE_SOURCES src/cyk_kernel.cu src/inside_kernel.cu src/gpu_transfer.cu src/gpu_batch_scan.cu src/scan.cu)
+-set(ENGINE_DEFS IL_PARALLEL_SCAN IL_ZERO_EMISSION_SCAN BIF_RING_INDEX ROOT_STATE_FUSED INSIDE_MIN_BLOCKS_256=4)
++set(ENGINE_SOURCES src/cyk_kernel.cu src/inside_kernel.cu src/m5_fused_kernel.cu src/m7_wavefront_kernel.cu src/m8_warp_cyk_kernel.cu src/simt32_kernel.cu src/gpu_transfer.cu src/gpu_batch_scan.cu src/scan.cu)
++set(ENGINE_DEFS IL_PARALLEL_SCAN IL_ZERO_EMISSION_SCAN BIF_RING_INDEX ROOT_STATE_FUSED STATE_LEVEL_SCHED)
+ 
+ function(engine_program name)
+   add_executable(${name} ${ENGINE_SOURCES})
+   target_include_directories(${name} PRIVATE src)
+   target_compile_definitions(${name} PRIVATE ${ENGINE_DEFS} ${ARGN})
+-  target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-O2 -Xcompiler=-O2>)
++  target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-O3 -Xcompiler=-O3>)
+   set_target_properties(${name} PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+   target_link_libraries(${name} PRIVATE Threads::Threads)
+   install(TARGETS ${name} RUNTIME DESTINATION infernal_gpu/bin)
+diff --git a/infernal_gpu/calibrate.py b/infernal_gpu/calibrate.py
+index 8888afe..3b431b0 100644
+--- a/infernal_gpu/calibrate.py
++++ b/infernal_gpu/calibrate.py
+@@ -320,7 +320,13 @@ def main():
+     if a.adaptive_kmin < 2:
+         ap.error('--adaptive-kmin must be >= 2')
+ 
+-    env = dict(os.environ, CUDA_DEVICE_ORDER='PCI_BUS_ID', CUDA_VISIBLE_DEVICES=str(a.gpu),
++    env = dict(os.environ)
++    env.setdefault('GPU_ENABLE_M7', '1')
++    env.setdefault('GPU_M7_STAGE', 'inside')
++    env.setdefault('GPU_M7_MODE', '100')
++    env.setdefault('GPU_M7_JTILE', '32')
++    env.setdefault('GPU_BLOCK_SIZE', '128')
++    env.update(CUDA_DEVICE_ORDER='PCI_BUS_ID', CUDA_VISIBLE_DEVICES=str(a.gpu),
+                GPU_TILE_POLICY='wave', GPU_PACKED_BEGL='auto', GPU_PACK_ALL='auto')
+     env.pop('GPU_ONLY_ECMLI', None)
+     env.pop('GPU_TAIL_DIR', None)
+diff --git a/infernal_gpu/cli.py b/infernal_gpu/cli.py
+index 2646ac9..2ca9e81 100644
+--- a/infernal_gpu/cli.py
++++ b/infernal_gpu/cli.py
+@@ -22,7 +22,11 @@ COMMANDS = {'calibrate': 'calibrate', 'search': 'search', 'hybrid': 'hybrid', 't
+             'refine': 'refine', 'patch-infernal': 'patch_infernal'}
+ # Measured production configuration of the GPU engine (callers' settings take precedence).
+ ENGINE_ENV = dict(CUDA_DEVICE_ORDER='PCI_BUS_ID', GPU_TILE_POLICY='wave', GPU_PACKED_BEGL='auto',
+-                  GPU_PACK_ALL='auto', GPU_BLOCK_SIZE='128')
++                  GPU_PACK_ALL='auto', GPU_BLOCK_SIZE='auto', GPU_MEM_RESERVE='auto',
++                  GPU_ENABLE_M7='1', GPU_M7_STAGE='inside', GPU_M7_MODE='192', GPU_M7_JTILE='32',
++                  GPU_ENABLE_M8='1', GPU_ENABLE_M6='1',
++                  GPU_INSIDE_STRAGGLE_DIV='4', GPU_CYK_STRAGGLE_DIV='1',
++                  GPU_PERF_CM_TIMING='1')
+ # Default scanner options for filter-free search (calibrated CYK filter, NULL3 gates, 0.25-bit margin).
+ SEARCH_DEFAULTS = ['--candidate-evalue', '1', '--cascade-cyk-p', '1e-4', '--null3-gate', '--cyk-margin', '0.25']
+ 
+diff --git a/infernal_gpu/search.py b/infernal_gpu/search.py
+index 3d68bc0..5100464 100644
+--- a/infernal_gpu/search.py
++++ b/infernal_gpu/search.py
+@@ -1,22 +1,36 @@
+-"""Filter-free search: run the GPU scanner and CPU candidate refinement concurrently.
+-
+-The scanner is started with --hits-stream DIR (one candidate file per model,
+-published by rename as soon as that model is scanned, then DIR/DONE). Each
+-new file is refined at once by native cmsearch (infernal-gpu refine) while the GPU
+-keeps scanning later models, so refinement overlaps the scan instead of
+-following it. At the end the per-model outputs are merged (sorted by E-value),
+-the streamed candidates are checked to equal the scanner's --hits-out set, and
+-hits.tbl is written in cmsearch tblout format.
+-
+-Example:
+-  infernal-gpu search --out-dir run1 --cm-lib Rfam.cm --fasta genome.fa \
+-    --infernal-bin infernal-1.1.5/src --n-models 4227 --parallel 4 --jobs 4
+-Arguments after '--' are passed to the scanner; infernal-gpu adds the defaults
+---candidate-evalue 1 --cascade-cyk-p 1e-4 --null3-gate --cyk-margin 0.25 unless given."""
+-import argparse, json, os, subprocess, sys, time
+-from concurrent.futures import ThreadPoolExecutor
++"""Filter-free search (K6v2.1): concurrent GPU scan + global priority LPT-sharded CPU refinement.
++
++Preserves exact A0 CLI contract, exact region padding/merging, exact native cmsearch
++--nohmm --nohmmonly --toponly --notrunc scoring, exact refined_parts/manifest/chunk
++audit layout (compatible with p01/comparator/compare_p01.py), and exact hits.tbl /
++refined_hits.tsv outputs.
++
++K6v2.1 optimizations:
++  1. Single FASTA load (with duplicate-ID guard) and CM byte-offset index (CM header-only
++     parsing, stopping before CM body / appended HMMER3 section) in memory.
++  2. Avoids Infernal 1.1.5's 100,000 nt / 1,000-seq esl_sqio_ReadBlock single-thread trap
++     (infernal.h:116, cmsearch.c:278) AND avoids A0's 4,594-spawn QDB rebuild tax:
++     each model's merged regions are LPT bin-packed into K <= total_cores balanced shards
++     and dispatched into ONE global priority queue ordered by -(residues * W), each shard
++     running native `cmsearch --cpu 1`.
++  3. Default scan order matches A0 exact CM order & CLI argv for strict L0-L4 parity;
++     optional `--lpt-order` enables LPT GPU scan ordering for maximum GPU/CPU overlap.
++"""
++import argparse
++import csv
++import hashlib
++import heapq
++import json
++import os
++import subprocess
++import sys
++import tempfile
++import threading
++import time
++from collections import defaultdict
+ from pathlib import Path
+ 
++from .refine import map_coordinates, merge_intervals, read_fasta, revcomp
+ from .tblout import export_tblout
+ 
+ BIN = Path(__file__).resolve().parent / 'bin'
+@@ -26,82 +40,580 @@ def rows(path):
+     return [l.rstrip('\n') for l in open(path) if l.strip() and not l.startswith('#')]
+ 
+ 
++def file_sha256(path):
++    h = hashlib.sha256()
++    with open(path, 'rb') as f:
++        for blk in iter(lambda: f.read(1 << 20), b''):
++            h.update(blk)
++    return h.hexdigest()
++
++
++def atomic_write_json(path: Path, obj):
++    tmp = path.with_suffix(path.suffix + '.tmp')
++    data = json.dumps(obj, indent=2) + '\n'
++    with open(tmp, 'w') as f:
++        f.write(data)
++        f.flush()
++        os.fsync(f.fileno())
++    os.replace(tmp, path)
++
++
++def read_fasta_checked(path):
++    """Read FASTA and reject duplicate sequence IDs (which would shrink Z)."""
++    seqs = {}
++    name = None
++    chunks = []
++    with open(path) as f:
++        for raw in f:
++            line = raw.strip()
++            if not line:
++                continue
++            if line.startswith('>'):
++                if name is not None:
++                    seqs[name] = ''.join(chunks)
++                name = line[1:].split()[0]
++                if name in seqs:
++                    raise ValueError(f'Duplicate FASTA sequence ID: {name}')
++                chunks = []
++            else:
++                chunks.append(line)
++        if name is not None:
++            seqs[name] = ''.join(chunks)
++    return seqs
++
++
++def index_cm_library(cm_lib_path):
++    """Build byte-offset index of every CM record in cm_lib in one sequential pass.
++
++    Restricts NAME/ACC/W parsing to each record's CM header (stops at CM body / HMMER3
++    section) and flags ambiguous duplicates so callers fall back to cmfetch or reject.
++    """
++    by_acc = {}
++    by_name = {}
++    dup_acc = set()
++    dup_name = set()
++
++    def _commit(start, end, name, acc, w):
++        if start is None or name is None or w is None:
++            return
++        rec = (start, end, w, name, acc or '-')
++        if name in by_name:
++            dup_name.add(name)
++        else:
++            by_name[name] = rec
++        if acc and acc != '-':
++            if acc in by_acc:
++                dup_acc.add(acc)
++            else:
++                by_acc[acc] = rec
++
++    with open(cm_lib_path, 'rb') as f:
++        cur_start = None
++        cur_name = None
++        cur_acc = None
++        cur_w = None
++        in_cm_hdr = False
++        while True:
++            pos = f.tell()
++            line = f.readline()
++            if not line:
++                break
++            if line.startswith(b'INFERNAL1/a'):
++                _commit(cur_start, pos, cur_name, cur_acc, cur_w)
++                cur_start = pos
++                cur_name = None
++                cur_acc = None
++                cur_w = None
++                in_cm_hdr = True
++            elif in_cm_hdr:
++                if line.startswith(b'CM') or line.startswith(b'HMMER3/'):
++                    in_cm_hdr = False
++                elif cur_name is None and line.startswith(b'NAME '):
++                    cur_name = line.split()[1].decode('ascii', errors='replace')
++                elif cur_acc is None and line.startswith(b'ACC '):
++                    cur_acc = line.split()[1].decode('ascii', errors='replace')
++                elif cur_w is None and line.startswith(b'W '):
++                    cur_w = int(line.split()[1])
++        _commit(cur_start, f.tell(), cur_name, cur_acc, cur_w)
++    for k in dup_name:
++        by_name.pop(k, None)
++    for k in dup_acc:
++        by_acc.pop(k, None)
++    return by_name, by_acc
++
++
++def lpt_pack_regions(mapping, k_shards):
++    """Longest-Processing-Time bin packing of region dicts into <= k_shards balanced chunks."""
++    items = sorted(mapping.items(), key=lambda kv: (kv[1][3] - kv[1][2] + 1, kv[0]), reverse=True)
++    k = max(1, min(k_shards, len(items)))
++    bins = [(0, i, {}) for i in range(k)]
++    heapq.heapify(bins)
++    for rname, meta in items:
++        load, idx, d = heapq.heappop(bins)
++        d[rname] = meta
++        heapq.heappush(bins, (load + (meta[3] - meta[2] + 1), idx, d))
++    bins.sort(key=lambda b: b[1])
++    return [d for _, _, d in bins if d]
++
++
++def choose_shard_count(n_reg, n_res, w, total_cores):
++    """Choose number of parallel cmsearch --cpu 1 shards balancing QDB cost vs parallelism."""
++    if n_reg <= 1:
++        return 1
++    work = n_res * max(1, w)
++    if w >= 800:
++        # Heavy CM (e.g. SSU_rRNA_bacteria, Intron_gpI): use up to all cores so wall time is minimal
++        target = min(n_reg, total_cores)
++    elif w >= 300:
++        # Medium CM: ~1 shard per 4M (res*W) work, bounded by total_cores
++        min_sh = min(4, total_cores)
++        target = min(n_reg, max(min_sh, min(total_cores, (work + 3_999_999) // 4_000_000)))
++    else:
++        # Light CM (e.g. tRNA, 5S): pack ~30k nt/shard to slash process spawns while staying parallel
++        target = min(n_reg, max(1, min(total_cores, (n_res + 29_999) // 30_000)))
++    return max(1, min(n_reg, target))
++
++
++class GlobalPriorityPool:
++    """Fixed-size worker thread pool executing tasks in descending priority order."""
++
++    def __init__(self, n_workers: int):
++        self.n_workers = max(1, n_workers)
++        self._lock = threading.Lock()
++        self._cond = threading.Condition(self._lock)
++        self._heap = []
++        self._seq = 0
++        self._closed = False
++        self._errors = []
++        self._threads = [threading.Thread(target=self._run, daemon=True) for _ in range(self.n_workers)]
++        for th in self._threads:
++            th.start()
++
++    def submit(self, priority: float, fn, *args):
++        with self._cond:
++            self._seq += 1
++            heapq.heappush(self._heap, (-priority, self._seq, fn, args))
++            self._cond.notify()
++
++    def _run(self):
++        while True:
++            with self._cond:
++                while not self._heap and not self._closed:
++                    self._cond.wait()
++                if not self._heap and self._closed:
++                    return
++                _, _, fn, args = heapq.heappop(self._heap)
++            try:
++                fn(*args)
++            except BaseException as exc:
++                with self._lock:
++                    self._errors.append(exc)
++
++    def shutdown_and_join(self):
++        with self._cond:
++            self._closed = True
++            self._cond.notify_all()
++        for th in self._threads:
++            th.join()
++        if self._errors:
++            raise self._errors[0]
++
++
+ def main():
+     argv = sys.argv[1:]
+     scan_extra = []
+     if '--' in argv:
+-        k = argv.index('--'); scan_extra = argv[k + 1:]; argv = argv[:k]
++        k = argv.index('--')
++        scan_extra = argv[k + 1:]
++        argv = argv[:k]
+     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+     p.add_argument('--out-dir', required=True)
+     p.add_argument('--scanner', default=str(BIN / 'infernal-gpu-scan'), help='GPU scanner (default: the bundled one)')
+-    p.add_argument('--cm-lib', required=True, help='CM library for refinement (cmfetch-indexed)')
++    p.add_argument('--cm-lib', required=True, help='CM library for refinement')
+     p.add_argument('--scan-cm', help='CM file the scanner searches (default: --cm-lib)')
+     p.add_argument('--fasta', required=True)
+     p.add_argument('--infernal-bin', required=True)
+     p.add_argument('--n-models', type=int, required=True, help='E-value multiplicity for refinement')
+     p.add_argument('--report-evalue', default='1')
+-    p.add_argument('--parallel', type=int, default=4, help='concurrent per-model refinements')
+-    p.add_argument('--jobs', type=int, default=4, help='cmsearch tasks inside each refinement')
+-    p.add_argument('--poll-s', type=float, default=2.0)
++    p.add_argument('--parallel', type=int, default=4, help='legacy hint; global pool uses affinity CPUs')
++    p.add_argument('--jobs', type=int, default=4, help='legacy hint; global pool uses affinity CPUs')
++    p.add_argument('--refine-cores', type=int, default=0, help='total CPU cores for refinement (0=auto affinity/cgroup)')
++    p.add_argument('--k6v3b-tickets', type=int, default=-1, help='number of 2-extra-thread D&C tickets for K6v3b (-1=auto: 1 if K6v3b binary, else 0)')
++    p.add_argument('--poll-s', type=float, default=0.02)
+     p.add_argument('--no-cyk-filter', action='store_true', help='refine with cmsearch --noF6')
++    p.add_argument('--lpt-order', action='store_true', help='enable LPT model scan ordering (opt-in; default preserves A0 model order & argv)')
++    p.add_argument('--replay-stream-dir', help='offline CPU-only mode: refine pre-existing stream dir without running GPU scanner')
+     a = p.parse_args(argv)
+ 
+-    out = Path(a.out_dir); out.mkdir(exist_ok=False)
+-    stream = out / 'stream'; stream.mkdir()
+-    parts = out / 'refined_parts'; parts.mkdir()
++    out = Path(a.out_dir).resolve()
++    out.mkdir(exist_ok=False)
++    stream = Path(a.replay_stream_dir).resolve() if a.replay_stream_dir else (out / 'stream')
++    if not a.replay_stream_dir:
++        stream.mkdir()
++    parts = out / 'refined_parts'
++    parts.mkdir()
+     t0 = time.monotonic()
+     log = {'started': {}, 'finished': {}}
+ 
+-    def refine(f):
+-        d = parts / f.stem
+-        log['started'][f.stem] = time.monotonic() - t0
+-        cmd = [sys.executable, '-m', 'infernal_gpu.refine', '--hits', str(f), '--fasta', a.fasta,
+-               '--cm-lib', a.cm_lib, '--infernal-bin', a.infernal_bin, '--n-models', str(a.n_models),
+-               '--report-evalue', a.report_evalue, '--jobs', str(a.jobs), '--cpu', '1',
+-               '--region-chunk-nt', '1', '--candidate-cutoff', 'inf', '--out-dir', str(d),
+-               *(['--no-cyk-filter'] if a.no_cyk_filter else [])]
+-        with open(str(d) + '.log', 'w') as o:
+-            subprocess.run(cmd, stdout=o, stderr=subprocess.STDOUT, check=True)
+-        log['finished'][f.stem] = time.monotonic() - t0
++    try:
++        aff_cores = len(os.sched_getaffinity(0))
++    except Exception:
++        aff_cores = os.cpu_count() or 1
++    try:
++        cg = Path('/sys/fs/cgroup/cpu.max').read_text().strip().split()
++        if len(cg) == 2 and cg[0] != 'max':
++            cg_cores = max(1, int(cg[0]) // int(cg[1]))
++            aff_cores = min(aff_cores, cg_cores)
++    except Exception:
++        pass
++    total_cores = a.refine_cores if a.refine_cores > 0 else aff_cores
++    if a.k6v3b_tickets >= 0:
++        k6_tickets = a.k6v3b_tickets
++    elif 'INFERNAL_K6V3B_TICKETS' in os.environ:
++        k6_tickets = max(0, int(os.environ['INFERNAL_K6V3B_TICKETS']))
++    elif 'k6v3b' in str(Path(a.infernal_bin).resolve()).lower() and total_cores >= 6:
++        k6_tickets = 1
++    else:
++        k6_tickets = 0
++    outer_cores = max(1, total_cores - 2 * k6_tickets) if k6_tickets > 0 else total_cores
++    k6_slots_tmp = None
++    chunk_env = dict(os.environ)
++    chunk_env.pop('SSU17_HITS', None)
++    if k6_tickets > 0:
++        k6_slots_tmp = tempfile.TemporaryDirectory(prefix='s19_slots_')
++        for ti in range(k6_tickets):
++            (Path(k6_slots_tmp.name) / f'ticket{ti}').write_text('')
++        chunk_env['SSU17_DC'] = '1'
++        chunk_env['S19_SLOTS'] = k6_slots_tmp.name
++        chunk_env['OMP_NUM_THREADS'] = '3'
++        chunk_env['OMP_THREAD_LIMIT'] = '3'
++        chunk_env['OMP_DYNAMIC'] = 'FALSE'
++        chunk_env['OMP_WAIT_POLICY'] = 'PASSIVE'
+ 
++    # Start GPU scanner IMMEDIATELY (unless offline replay) while loading FASTA + CM index on CPU
+     scan_cmd = [a.scanner, a.scan_cm or a.cm_lib, a.fasta, '--hits-out', str(out / 'candidates.tsv'),
+-                '--hits-stream', str(stream), *scan_extra]
+-    so, se = open(out / 'scan.stdout', 'w'), open(out / 'scan.stderr', 'w')
+-    scanner = subprocess.Popen(scan_cmd, stdout=so, stderr=se)
+-    seen, futures = set(), []
+-    with ThreadPoolExecutor(a.parallel) as ex:
++                '--hits-stream', str(stream), *(['--lpt-order'] if a.lpt_order else []), *scan_extra]
++    scanner = None
++    so = se = None
++    if not a.replay_stream_dir:
++        so, se = open(out / 'scan.stdout', 'w'), open(out / 'scan.stderr', 'w')
++        scanner = subprocess.Popen(scan_cmd, stdout=so, stderr=se)
++
++    cm_lib_path = Path(a.cm_lib).resolve()
++    fasta_path = Path(a.fasta).resolve()
++    try:
++        seqs = read_fasta_checked(a.fasta)
++        total_residues = sum(map(len, seqs.values()))
++        z_mb = 2 * total_residues * a.n_models / 1e6
++        cm_by_name, cm_by_acc = index_cm_library(a.cm_lib)
++        fa_sha = file_sha256(fasta_path)
++        cm_sha = file_sha256(cm_lib_path)
++    except BaseException:
++        if scanner is not None and scanner.poll() is None:
++            scanner.terminate()
++            try:
++                scanner.wait(timeout=5)
++            except subprocess.TimeoutExpired:
++                scanner.kill()
++        if so:
++            so.close()
++        if se:
++            se.close()
++        raise
++    cmsearch_bin = str(Path(a.infernal_bin) / 'cmsearch')
++    stage_flags = ['--nohmm', *(['--noF6'] if a.no_cyk_filter else [])]
++
++    def extract_cm(cm_name, cm_acc, dst_path):
++        rec = None
++        if cm_acc and cm_acc != '-':
++            cand = cm_by_acc.get(cm_acc)
++            if cand is not None and cand[3] == cm_name:
++                rec = cand
++        else:
++            cand = cm_by_name.get(cm_name)
++            if cand is not None and cand[4] == '-':
++                rec = cand
++        if rec is None:
++            with open(dst_path, 'w') as fout:
++                subprocess.run([str(Path(a.infernal_bin) / 'cmfetch'), str(cm_lib_path),
++                                cm_acc if cm_acc != '-' else cm_name], stdout=fout, check=True)
++            with open(dst_path) as f:
++                w = next(int(l.split()[1]) for l in f if l.startswith('W '))
++            return w
++        start_off, end_off, w, _, _ = rec
++        with open(cm_lib_path, 'rb') as fin:
++            fin.seek(start_off)
++            data = fin.read(end_off - start_off)
++        with open(dst_path, 'wb') as fout:
++            fout.write(data)
++        return w
++
++    def write_regions_fa(fafile, mapping):
++        with open(fafile, 'w') as fout:
++            for rname, (target, strand, lo, hi) in mapping.items():
++                seq = seqs[target][lo - 1:hi]
++                if strand == '-':
++                    seq = revcomp(seq)
++                fout.write(f'>{rname}\n{seq}\n')
++
++    pool = GlobalPriorityPool(outer_cores)
++    part_states = []
++
++    def run_chunk(pstate, mstate, chunk_idx, chunk_dir, chunk_map):
++        tc0 = time.monotonic()
++        tbl = chunk_dir / 'refined.tbl'
++        cmd = [cmsearch_bin, *stage_flags, '--nohmmonly', '--toponly', '--notrunc',
++               '--noali', '--cpu', '1', '--smxsize', '32768',
++               '-Z', str(z_mb), '-E', str(a.report_evalue),
++               '--tblout', str(tbl), str(mstate['cmfile']), str(chunk_dir / 'regions.fa')]
++        with open(chunk_dir / 'search.stdout', 'w') as out_f, open(chunk_dir / 'search.stderr', 'w') as err_f:
++            subprocess.run(cmd, stdout=out_f, stderr=err_f, env=chunk_env, check=True)
++
++        chunk_rows = []
++        with open(tbl) as f:
++            for line in f:
++                if line.startswith('#') or not line.strip():
++                    continue
++                r = line.split()
++                target, strand, lo, hi = chunk_map[r[0]]
++                if r[9] != '+':
++                    raise ValueError('Unexpected minus hit under --toponly')
++                frm, to = map_coordinates(lo, hi, strand, int(r[7]), int(r[8]))
++                chunk_rows.append((r[0], [target, mstate['cm'], mstate['acc'], frm, to, strand, float(r[14]), float(r[15])]))
++        tc1 = time.monotonic()
++        crec = dict(
++            chunk=chunk_idx,
++            regions=len(chunk_map),
++            region_ids=list(chunk_map),
++            residues=sum(hi - lo + 1 for _, _, lo, hi in chunk_map.values()),
++            cpu_search_wall_s=tc1 - tc0,
++            started_s=tc0 - pstate['start'],
++            finished_s=tc1 - pstate['start'],
++            reported_hits=len(chunk_rows),
++            command=cmd,
++        )
++        (chunk_dir / 'result.json').write_text(json.dumps(crec, indent=2) + '\n')
++
++        with mstate['lock']:
++            mstate['outputs'].append((chunk_idx, chunk_dir, chunk_rows, crec))
++            done_model = (len(mstate['outputs']) == mstate['n_chunks'])
++        if done_model:
++            finish_model(pstate, mstate)
++
++    def finish_model(pstate, mstate):
++        outs = sorted(mstate['outputs'], key=lambda x: x[0])
++        # Restore exact A0 region insertion order before stable E-value sort (s19_order.diff).
++        ordinal = {name: i for i, name in enumerate(mstate['mapping'])}
++        grouped = [pair for _, _, crows, _ in outs for pair in crows]
++        mrows = [row for _, row in sorted(grouped, key=lambda t: ordinal[t[0]])]
++        chunks = [crec for _, _, _, crec in outs]
++        mrec = dict(
++            cm=mstate['cm'],
++            accession=mstate['acc'],
++            candidates=mstate['candidates'],
++            regions=len(mstate['mapping']),
++            W=mstate['W'],
++            residues=mstate['residues'],
++            cpu_search_wall_s=max(r['finished_s'] for r in chunks) - min(r['started_s'] for r in chunks),
++            reported_hits=len(mrows),
++            chunks=chunks,
++            cpu_search_wall_sum_s=sum(r['cpu_search_wall_s'] for r in chunks),
++        )
++        with open(mstate['dir'] / 'refined.tbl', 'w') as combined:
++            combined.write('# Combined chunk tblout; commands in chunk result.json files.\n')
++            for _, cdir, _, _ in outs:
++                with open(cdir / 'refined.tbl') as f:
++                    for line in f:
++                        if not line.startswith('#') and line.strip():
++                            combined.write(line)
++        (mstate['dir'] / 'result.json').write_text(json.dumps(mrec, indent=2) + '\n')
++
++        with pstate['lock']:
++            pstate['model_results'].append((mstate['ordinal'], mrows, mrec))
++            done_part = (len(pstate['model_results']) == pstate['n_models'])
++        if done_part:
++            finish_part(pstate)
++
++    def finish_part(pstate):
++        mres = sorted(pstate['model_results'], key=lambda x: x[0])
++        all_rows = [row for _, mrows, _ in mres for row in mrows]
++        records = [mrec for _, _, mrec in mres]
++        d_root = pstate['root']
++        with open(d_root / 'refined_hits.tsv', 'w') as f:
++            f.write('#target_name\tcm_name\tcm_acc\tseq_from\tseq_to\tstrand\tscore\tevalue\n')
++            csv.writer(f, delimiter='\t').writerows(sorted(all_rows, key=lambda r: r[7]))
++        chunk_res_list = [c['residues'] for rec in records for c in rec.get('chunks', [])]
++        obs_max_chunk = max(chunk_res_list) if chunk_res_list else 0
++        stream_sha = file_sha256(pstate['tsv'])
++        manifest = dict(
++            inputs=dict(
++                hits=dict(path=str(pstate['tsv']), sha256=stream_sha),
++                fasta=dict(path=str(fasta_path), sha256=fa_sha),
++                cm_lib=dict(path=str(cm_lib_path), sha256=cm_sha),
++            ),
++            settings=dict(
++                n_models=a.n_models,
++                region_chunk_nt=obs_max_chunk,
++                chunk_metric='observed_max_residues',
++                chunk_mode='lpt',
++                chunk_residues=chunk_res_list,
++                report_evalue=a.report_evalue,
++                no_cyk_filter=a.no_cyk_filter,
++            ),
++            hits=str(pstate['tsv']),
++            fasta=str(fasta_path),
++            cm_lib=str(cm_lib_path),
++            n_models=a.n_models,
++            original_residues=total_residues,
++            total_residues=total_residues,
++            z_mb=z_mb,
++            Z_mb=z_mb,
++            report_evalue=a.report_evalue,
++            candidate_cutoff=None,
++            no_cyk_filter=a.no_cyk_filter,
++            search_tasks=pstate['total_chunks'],
++            scheduler='k6v2_global_priority_lpt_shards',
++            search_workers_per_task=1,
++            refinement_wall_s=time.monotonic() - pstate['start'],
++            models=records,
++            requested_families_without_candidates=[],
++            reported_hits=len(all_rows),
++            significant_hits=sum(r[7] < 0.01 for r in all_rows),
++        )
++        atomic_write_json(d_root / 'manifest.json', manifest)
++        log['finished'][pstate['stem']] = time.monotonic() - t0
++
++    def enqueue_stream_file(tsv_path: Path):
++        stem = tsv_path.stem
++        d_root = parts / stem
++        d_root.mkdir(parents=True, exist_ok=False)
++        p_start = time.monotonic()
++        log['started'][stem] = p_start - t0
++
++        candidates = defaultdict(list)
++        with open(tsv_path) as f:
++            for row in csv.reader(f, delimiter='\t'):
++                if not row or row[0].startswith('#'):
++                    continue
++                target, cm, acc, frm, to, strand, score, ev = row[:8]
++                acc = acc or '-'
++                target = target.split()[0]
++                lo, hi = sorted((int(frm), int(to)))
++                if strand not in ('+', '-') or not 1 <= lo <= hi <= len(seqs[target]):
++                    raise ValueError('Invalid candidate coordinates: ' + str(row))
++                candidates[(cm, acc)].append((target, strand, lo, hi))
++
++        pstate = dict(
++            stem=stem, tsv=tsv_path.resolve(), root=d_root, start=p_start,
++            n_models=len(candidates), total_chunks=0,
++            lock=threading.Lock(), model_results=[],
++        )
++        part_states.append(pstate)
++        if not candidates:
++            finish_part(pstate)
++            return
++
++        pending_tasks = []
++        for ordinal, ((cm_name, cm_acc), entries) in enumerate(sorted(candidates.items())):
++            mdir = d_root / f'cm_{ordinal:04d}'
++            mdir.mkdir()
++            cmfile = mdir / 'model.cm'
++            w = extract_cm(cm_name, cm_acc, cmfile)
++
++            grouped = defaultdict(list)
++            for target, strand, lo, hi in entries:
++                grouped[(target, strand)].append((max(1, lo - w), min(len(seqs[target]), hi + w)))
++
++            mapping = {}
++            idx = 0
++            for (target, strand), intervals in sorted(grouped.items()):
++                for lo, hi in merge_intervals(intervals):
++                    mapping[f'region_{idx:06d}'] = (target, strand, lo, hi)
++                    idx += 1
++            (mdir / 'regions.json').write_text(json.dumps(mapping, indent=2) + '\n')
++
++            n_res = sum(hi - lo + 1 for _, _, lo, hi in mapping.values())
++            k_shards = choose_shard_count(len(mapping), n_res, w, total_cores)
++            shards = lpt_pack_regions(mapping, k_shards)
++            pstate['total_chunks'] += len(shards)
++            mstate = dict(
++                ordinal=ordinal, cm=cm_name, acc=cm_acc, candidates=len(entries),
++                W=w, residues=n_res, dir=mdir, cmfile=cmfile, mapping=mapping,
++                n_chunks=len(shards), lock=threading.Lock(), outputs=[],
++            )
++            for cidx, cmap in enumerate(shards):
++                cdir = mdir / f'chunk_{cidx:04d}'
++                cdir.mkdir()
++                write_regions_fa(cdir / 'regions.fa', cmap)
++                (cdir / 'regions.json').write_text(json.dumps(cmap, indent=2) + '\n')
++                cres = sum(hi - lo + 1 for _, _, lo, hi in cmap.values())
++                pending_tasks.append((float(cres) * float(w), pstate, mstate, cidx, cdir, cmap))
++
++        for prio, ps, ms, cidx, cdir, cmap in pending_tasks:
++            pool.submit(prio, run_chunk, ps, ms, cidx, cdir, cmap)
++
++    seen = set()
++    poll_s = min(a.poll_s, 0.05) if a.poll_s > 0 else 0.02
++    if a.replay_stream_dir:
++        for f in sorted(stream.glob('*.tsv')):
++            seen.add(f.name)
++            enqueue_stream_file(f)
++        scan_s = 0.0
++    else:
++        rc0_without_done_since = None
+         while True:
+             for f in sorted(stream.glob('*.tsv')):
+                 if f.name not in seen:
+-                    seen.add(f.name); futures.append(ex.submit(refine, f))
+-            if scanner.poll() is not None and (stream / 'DONE').exists():
++                    seen.add(f.name)
++                    enqueue_stream_file(f)
++            rc = scanner.poll()
++            if rc is not None and (stream / 'DONE').exists():
+                 for f in sorted(stream.glob('*.tsv')):
+                     if f.name not in seen:
+-                        seen.add(f.name); futures.append(ex.submit(refine, f))
++                        seen.add(f.name)
++                        enqueue_stream_file(f)
+                 break
+-            if scanner.poll() not in (None, 0):
++            if rc not in (None, 0):
+                 break
+-            time.sleep(a.poll_s)
++            if rc == 0:
++                if rc0_without_done_since is None:
++                    rc0_without_done_since = time.monotonic()
++                elif time.monotonic() - rc0_without_done_since > 5.0:
++                    raise RuntimeError(f'scanner exited 0 without publishing {stream / "DONE"}')
++            time.sleep(poll_s)
+         scan_s = time.monotonic() - t0
+-        for fu in futures: fu.result()
+-    so.close(); se.close()
+-    if scanner.returncode != 0:
++
++    pool.shutdown_and_join()
++    if k6_slots_tmp is not None:
++        k6_slots_tmp.cleanup()
++    if so:
++        so.close()
++    if se:
++        se.close()
++    if scanner is not None and scanner.returncode != 0:
+         sys.exit(f'scanner exited {scanner.returncode}; see {out}/scan.stderr')
+ 
+-    streamed = sorted(r for f in stream.glob('*.tsv') for r in rows(f))
+-    full = sorted(rows(out / 'candidates.tsv'))
+-    if streamed != full:
+-        sys.exit(f'streamed candidates ({len(streamed)}) differ from --hits-out ({len(full)})')
++    if not a.replay_stream_dir:
++        streamed = sorted(r for f in stream.glob('*.tsv') for r in rows(f))
++        full = sorted(rows(out / 'candidates.tsv'))
++        if streamed != full:
++            sys.exit(f'streamed candidates ({len(streamed)}) differ from --hits-out ({len(full)})')
++        n_cand = len(full)
++    else:
++        n_cand = sum(len(rows(f)) for f in stream.glob('*.tsv'))
++
+     merged = []
+     for f in sorted(parts.glob('*/refined_hits.tsv')):
+         merged += [r.split('\t') for r in rows(f)]
+     merged.sort(key=lambda r: float(r[7]))
+     with open(out / 'refined_hits.tsv', 'w') as o:
+         o.write('#target_name\tcm_name\tcm_acc\tseq_from\tseq_to\tstrand\tscore\tevalue\n')
+-        for r in merged: o.write('\t'.join(r) + '\n')
+-    summary = dict(wall_s=time.monotonic() - t0, scan_process_s=scan_s, candidates=len(full),
++        for r in merged:
++            o.write('\t'.join(r) + '\n')
++    summary = dict(wall_s=time.monotonic() - t0, scan_process_s=scan_s, candidates=n_cand,
+                    model_files=len(seen), refined_hits=len(merged),
+-                   refinement_tail_s=(time.monotonic() - t0) - scan_s, timeline=log, scan_command=scan_cmd)
++                   refinement_tail_s=(time.monotonic() - t0) - scan_s, timeline=log,
++                   scan_command=scan_cmd, k6_total_cores=total_cores)
+     export_tblout(out, out / 'hits.tbl', require_complete=False)
+     summary['wall_s'] = time.monotonic() - t0
+     summary['refinement_tail_s'] = summary['wall_s'] - scan_s
+diff --git a/src/cm_file_parser.h b/src/cm_file_parser.h
+index 63f9709..0f47845 100644
+--- a/src/cm_file_parser.h
++++ b/src/cm_file_parser.h
+@@ -72,6 +72,38 @@ static int cmparse_ndtype(const char *s) {
+     return -1;
+ }
+ 
++/* Infernal cm_file.c ascii2prob + cm.c CMRenormalize / CMLogoddsify parity. */
++static float cmparse_ascii2prob(char **pp, float null_val) {
++    char *p = *pp;
++    while (*p == ' ' || *p == '\t') p++;
++    if (*p == '*') {
++        p++;
++        *pp = p;
++        return 0.0f;
++    }
++    double val = 0.0;
++    int consumed = 0;
++    if (sscanf(p, "%lf%n", &val, &consumed) == 1) {
++        *pp = p + consumed;
++        return (float)(exp(val / 1.44269504) * (double)null_val);
++    }
++    return 0.0f;
++}
++
++static inline float cmparse_srelog2(float x) {
++    return (x > 0.0f) ? (float)(log((double)x) * 1.44269504) : GPU_IMPOSSIBLE;
++}
++
++static void cmparse_fnorm(float *vec, int n) {
++    float sum = 0.0f;
++    for (int i = 0; i < n; i++) sum += vec[i];
++    if (sum != 0.0f) {
++        for (int i = 0; i < n; i++) vec[i] /= sum;
++    } else {
++        for (int i = 0; i < n; i++) vec[i] = 1.0f / (float)n;
++    }
++}
++
+ /* Parse a float value or '*' (IMPOSSIBLE) from a string, advancing the pointer. */
+ static float cmparse_score(char **pp) {
+     char *p = *pp;
+@@ -254,10 +286,10 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+         else if (strncmp(line, "ELSELF", 6) == 0) sscanf(line + 6, "%f", &el_selfsc);
+         else if (strncmp(line, "N3OMEGA", 7) == 0) { if (sscanf(line + 7, "%f", &null3_omega) == 1) n3_seen |= 1; }
+         else if (strncmp(line, "NULL ", 5) == 0) {
+-            /* prob2ascii: log2(p / (1/K)); '*' would mean p = 0 */
+-            float lv[4];
+-            if (sscanf(line + 5, "%f %f %f %f", &lv[0], &lv[1], &lv[2], &lv[3]) == 4) {
+-                for (int a = 0; a < 4; a++) null0[a] = 0.25f * powf(2.0f, lv[a]);
++            /* Infernal cm_file.c ascii2prob: exp(atof(s) / 1.44269504) * 0.25 */
++            double lv[4];
++            if (sscanf(line + 5, "%lf %lf %lf %lf", &lv[0], &lv[1], &lv[2], &lv[3]) == 4) {
++                for (int a = 0; a < 4; a++) null0[a] = (float)(exp(lv[a] / 1.44269504) * 0.25);
+                 n3_seen |= 2;
+             }
+         }
+@@ -391,18 +423,39 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+ 
+         p += nr;
+ 
+-        /* Transition scores */
++        /* Transition probabilities -> CMRenormalize -> CMLogoddsify (matches Infernal cm_file.c + cm.c) */
+         int n_tsc = (st == GPU_B_st || st == GPU_E_st) ? 0 : cn;
+-        for (int t = 0; t < n_tsc && t < GPU_MAXCONNECT; t++)
+-            tsc[v * GPU_MAXCONNECT + t] = cmparse_score(&p);
++        if (n_tsc > 0) {
++            float tprob[GPU_MAXCONNECT];
++            int nt = (n_tsc < GPU_MAXCONNECT) ? n_tsc : GPU_MAXCONNECT;
++            for (int t = 0; t < nt; t++) tprob[t] = cmparse_ascii2prob(&p, 1.0f);
++            cmparse_fnorm(tprob, nt);
++            for (int t = 0; t < nt; t++) tsc[v * GPU_MAXCONNECT + t] = tprob[t]; /* prob until sreLOG2 below */
++        }
+ 
+-        /* Emission scores: read canonical, expand to Kp=18 */
++        /* Emission probabilities -> CMRenormalize -> CMLogoddsify */
+         int n_canon = cmparse_n_canonical_emissions(st);
+         int n_expanded = cmparse_n_expanded_emissions(st, Kp);
+         if (n_canon > 0) {
+-            float canon_buf[16];
+-            for (int e = 0; e < n_canon; e++)
+-                canon_buf[e] = cmparse_score(&p);
++            float eprob[16], canon_buf[16];
++            float null_norm[4];
++            float nz = null0[0] + null0[1] + null0[2] + null0[3];
++            for (int a = 0; a < 4; a++) null_norm[a] = (nz != 0.0f) ? (null0[a] / nz) : 0.25f;
++            if (st == GPU_MP_st) {
++                for (int x = 0; x < 4; x++)
++                    for (int y = 0; y < 4; y++)
++                        eprob[x * 4 + y] = cmparse_ascii2prob(&p, null0[x] * null0[y]);
++                cmparse_fnorm(eprob, 16);
++                for (int x = 0; x < 4; x++)
++                    for (int y = 0; y < 4; y++)
++                        canon_buf[x * 4 + y] = cmparse_srelog2(eprob[x * 4 + y] / (null_norm[x] * null_norm[y]));
++            } else {
++                for (int x = 0; x < 4; x++)
++                    eprob[x] = cmparse_ascii2prob(&p, null0[x]);
++                cmparse_fnorm(eprob, 4);
++                for (int x = 0; x < 4; x++)
++                    canon_buf[x] = cmparse_srelog2(eprob[x] / null_norm[x]);
++            }
+ 
+             while (oesc_total + n_expanded > oesc_cap) {
+                 oesc_cap *= 2;
+@@ -441,8 +494,8 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+                 nstarts++;
+         }
+         if (nstarts > 0) {
+-            float bsc_node1 = logf(1.0f - pbegin) / logf(2.0f);
+-            float bsc_internal = logf(pbegin / (float)nstarts) / logf(2.0f);
++            float bsc_node1 = cmparse_srelog2(1.0f - pbegin);
++            float bsc_internal = cmparse_srelog2(pbegin / (float)nstarts);
+ 
+             if (nodemap[1] >= 0 && nodemap[1] < M)
+                 beginsc[nodemap[1]] = bsc_node1;
+@@ -456,10 +509,10 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+             }
+         }
+ 
+-        /* Zero out ROOT (v=0) transition scores — in local mode,
+-         * all entry is through beginsc, ROOT transitions are IMPOSSIBLE */
++        /* Zero out ROOT (v=0) transition probs — in local mode,
++         * all entry is through beginsc, ROOT transitions become IMPOSSIBLE */
+         for (int t = 0; t < GPU_MAXCONNECT; t++)
+-            tsc[0 * GPU_MAXCONNECT + t] = GPU_IMPOSSIBLE;
++            tsc[0 * GPU_MAXCONNECT + t] = 0.0f;
+ 
+         /* ── Local ends (matching cm_localize) ── */
+         int nexits = 0;
+@@ -475,8 +528,8 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+ 
+         if (nexits > 0) {
+             float end_prob = pend / (float)nexits;
+-            float esc_local = logf(end_prob) / logf(2.0f);
+-            float tsc_adjust = logf(1.0f / (1.0f + end_prob)) / logf(2.0f);
++            float denom = 1.0f + end_prob;
++            float esc_local = cmparse_srelog2(end_prob);
+ 
+             for (int nd = 1; nd < n_nodes; nd++) {
+                 int ndt = ndtype[nd];
+@@ -490,7 +543,7 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+                         endsc[v] = esc_local;
+                         int cn_v = cnum[v];
+                         for (int t = 0; t < cn_v && t < GPU_MAXCONNECT; t++)
+-                            tsc[v * GPU_MAXCONNECT + t] += tsc_adjust;
++                            tsc[v * GPU_MAXCONNECT + t] /= denom;
+                     }
+                 }
+             }
+@@ -509,6 +562,13 @@ parse_cm_from_fp_bands(FILE *fp, int local_mode, int qdb_bands)
+                     nstarts, nexits, pbegin, pend);
+     }
+ 
++    /* Convert transition probabilities to Infernal sreLOG2 bit scores */
++    for (int v = 0; v < M; v++) {
++        int n_tsc = (sttype[v] == GPU_B_st || sttype[v] == GPU_E_st) ? 0 : cnum[v];
++        for (int t = 0; t < n_tsc && t < GPU_MAXCONNECT; t++)
++            tsc[v * GPU_MAXCONNECT + t] = cmparse_srelog2(tsc[v * GPU_MAXCONNECT + t]);
++    }
++
+     /* ── Create host CM ── */
+     GPU_CM_Host *cm = gpu_cm_host_create(
+         M, W, Kp, el_selfsc, has_local_begins,
+diff --git a/src/gpu_batch_scan.cu b/src/gpu_batch_scan.cu
+index d231072..0cb0b38 100644
+--- a/src/gpu_batch_scan.cu
++++ b/src/gpu_batch_scan.cu
+@@ -6,81 +6,63 @@
+  */
+ 
+ #include <cuda_runtime.h>
++#include <limits.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include "gpu_types.h"
+ #include "gpu_arena.h"
+ 
+-/* Declared in cyk_kernel.cu */
+-extern __global__ void
+-cyk_scan_kernel(
+-    int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc,
+-    int cm_has_local_begins, int cm_n_begl,
+-    const int8_t *d_sttype, const int8_t *d_stid,
+-    const int *d_cfirst, const int *d_cnum,
+-    const int *d_emitmode, const int *d_sd, const int *d_sdr,
+-    const float *d_tsc, const float *d_oesc, const int *d_oesc_offset,
+-    const float *d_beginsc, const float *d_init_sc, const int *d_begl_map,
+-    const int *d_dmin1, const int *d_dmax1,
+-    const uint8_t *d_dsq_batch, const int64_t *d_dsq_offset,
+-    const int64_t *d_win_i0, const int64_t *d_win_j0,
+-    int n_windows,
+-    float *d_alpha, float *d_alpha_begl,
+-    float *d_vsc_root
+-);
+-
+-/* Declared in inside_kernel.cu */
+-extern __global__ void
+-inside_scan_kernel(
+-    int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc,
+-    int cm_has_local_begins, int cm_n_begl,
+-    const int8_t *d_sttype, const int8_t *d_stid,
+-    const int *d_cfirst, const int *d_cnum,
+-    const int *d_emitmode, const int *d_sd, const int *d_sdr,
+-    const float *d_tsc, const float *d_oesc, const int *d_oesc_offset,
+-    const float *d_beginsc, const float *d_init_sc, const int *d_begl_map,
+-    const int *d_dmin1, const int *d_dmax1,
++extern "C" int gpu_m7_enabled(void);
++extern "C" int gpu_m7_enabled_for(int is_cyk);
++extern "C" int gpu_m7_resident_blocks(const GPU_CM_Device *dev, int is_cyk);
++extern "C" int gpu_m7_scan_perj(
++    const GPU_CM_Device *dev, int is_cyk,
++    const GPU_Window *windows, int n_windows,
++    float *scores, float *bestsc_j, int perj_stride,
++    float dmin_cut, int *dmin_j, const GPU_Null3 *n3_cfg,
++    int use_il_zero_emissions);
++
++extern "C" int gpu_m8_enabled(void);
++extern "C" int gpu_m8_resident_windows(const GPU_CM_Device *dev);
++extern "C" int gpu_m8_cyk_scan_perj(
++    const GPU_CM_Device *dev, float *ws_alpha, float *ws_begl, int ws_slots,
++    const GPU_Window *windows, int n_windows,
++    float *scores, float *bestsc_j, int perj_stride,
++    float dmin_cut, int *dmin_j, const GPU_Null3 *n3_cfg,
++    int use_il_zero_emissions);
++
++extern "C" int gpu_m5_enabled(void);
++extern "C" int gpu_m5_resident_blocks(const GPU_CM_Device *dev, int is_cyk, int bs);
++extern "C" cudaError_t gpu_m5_launch(
++    const GPU_CM_Device *dev, int is_cyk, int grid, int bs,
+     const uint8_t *d_dsq_batch, const int64_t *d_dsq_offset,
+-    const int64_t *d_win_i0, const int64_t *d_win_j0,
+-    int n_windows,
++    const int64_t *d_win_i0, const int64_t *d_win_j0, int n_windows,
+     float *d_alpha, float *d_alpha_begl,
+-    float *d_vsc_root,
+-    float *d_bestsc_j, int perj_stride,
+-    float *d_alpha0_jd, int alpha0_dstride,
+-    int use_il_zero_emissions,
+-    int begl_packed_width, const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    float dmin_cut, int *d_dmin_j, GPU_Null3 n3, GPU_DPLayout ly
+-);
++    float *d_vsc_root, float *d_bestsc_j, int perj_stride,
++    int use_il_zero_emissions, float dmin_cut, int *d_dmin_j,
++    GPU_Null3 n3, int *d_next_win, unsigned long long *d_prof,
++    float *out_kernel_ms);
+ 
+-/* Declared in inside_kernel.cu: max-plus instantiation of the same body */
+-extern __global__ void
+-cyk_fast_scan_kernel(
+-    int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc,
+-    int cm_has_local_begins, int cm_n_begl,
+-    const int8_t *d_sttype, const int8_t *d_stid,
+-    const int *d_cfirst, const int *d_cnum,
+-    const int *d_emitmode, const int *d_sd, const int *d_sdr,
+-    const float *d_tsc, const float *d_oesc, const int *d_oesc_offset,
+-    const float *d_beginsc, const float *d_init_sc, const int *d_begl_map,
+-    const int *d_dmin1, const int *d_dmax1,
+-    const uint8_t *d_dsq_batch, const int64_t *d_dsq_offset,
+-    const int64_t *d_win_i0, const int64_t *d_win_j0,
+-    int n_windows,
+-    float *d_alpha, float *d_alpha_begl,
+-    float *d_vsc_root,
+-    float *d_bestsc_j, int perj_stride,
+-    float *d_alpha0_jd, int alpha0_dstride,
+-    int use_il_zero_emissions,
+-    int begl_packed_width, const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    float dmin_cut, int *d_dmin_j, GPU_Null3 n3, GPU_DPLayout ly
+-);
++extern "C" int gpu_simt32_scan_perj(
++    const GPU_CM_Device *dev, int is_cyk,
++    const GPU_Window *windows, int n_windows,
++    float *scores, float *bestsc_j, int perj_stride,
++    float dmin_cut, int *dmin_j, const GPU_Null3 *n3_cfg,
++    int use_il_zero);
++
++static int simt32_min_windows(void) {
++    const char *e = getenv("GPU_SIMT32_MIN_WIN");
++    if (e) {
++        int v = atoi(e);
++        return (v < 0) ? INT_MAX : v;
++    }
++    return INT_MAX; /* opt-in only; intra-window SMEM/L2 path is default */
++}
+ 
+-/* Fully packed layout instantiations */
++/* Declared in cyk_kernel.cu */
+ extern __global__ void
+-inside_scan_kernel_full(
++cyk_scan_kernel(
+     int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc,
+     int cm_has_local_begins, int cm_n_begl,
+     const int8_t *d_sttype, const int8_t *d_stid,
+@@ -93,45 +75,68 @@ inside_scan_kernel_full(
+     const int64_t *d_win_i0, const int64_t *d_win_j0,
+     int n_windows,
+     float *d_alpha, float *d_alpha_begl,
+-    float *d_vsc_root,
+-    float *d_bestsc_j, int perj_stride,
+-    float *d_alpha0_jd, int alpha0_dstride,
+-    int use_il_zero_emissions,
+-    int begl_packed_width, const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    float dmin_cut, int *d_dmin_j, GPU_Null3 n3, GPU_DPLayout ly
++    float *d_vsc_root
+ );
+ 
+-extern __global__ void
+-cyk_fast_scan_kernel_full(
+-    int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc,
+-    int cm_has_local_begins, int cm_n_begl,
+-    const int8_t *d_sttype, const int8_t *d_stid,
+-    const int *d_cfirst, const int *d_cnum,
+-    const int *d_emitmode, const int *d_sd, const int *d_sdr,
+-    const float *d_tsc, const float *d_oesc, const int *d_oesc_offset,
+-    const float *d_beginsc, const float *d_init_sc, const int *d_begl_map,
+-    const int *d_dmin1, const int *d_dmax1,
+-    const uint8_t *d_dsq_batch, const int64_t *d_dsq_offset,
+-    const int64_t *d_win_i0, const int64_t *d_win_j0,
+-    int n_windows,
+-    float *d_alpha, float *d_alpha_begl,
+-    float *d_vsc_root,
+-    float *d_bestsc_j, int perj_stride,
+-    float *d_alpha0_jd, int alpha0_dstride,
+-    int use_il_zero_emissions,
+-    int begl_packed_width, const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    float dmin_cut, int *d_dmin_j, GPU_Null3 n3, GPU_DPLayout ly
+-);
++#define DP_DECL_PARAMS \
++    int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc, \
++    int cm_has_local_begins, int cm_n_begl, \
++    const int8_t *d_sttype, const int8_t *d_stid, \
++    const int *d_cfirst, const int *d_cnum, \
++    const int *d_emitmode, const int *d_sd, const int *d_sdr, \
++    const float *d_tsc, const float *d_oesc, const int *d_oesc_offset, \
++    const float *d_beginsc, const float *d_endsc, const int *d_begl_map, \
++    const int *d_dmin1, const int *d_dmax1, \
++    const uint8_t *d_dsq_batch, const int64_t *d_dsq_offset, \
++    const int64_t *d_win_i0, const int64_t *d_win_j0, int n_windows, \
++    float *d_alpha, float *d_alpha_begl, float *d_vsc_root, \
++    float *d_bestsc_j, int perj_stride, float *d_alpha0_jd, int alpha0_dstride, \
++    int use_il_zero_emissions, int begl_packed_width, \
++    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width, \
++    GPU_LevelSched sched, float dmin_cut, int *d_dmin_j, GPU_Null3 n3, GPU_DPLayout ly, \
++    int *d_next_win, unsigned long long *d_prof
++
++extern __global__ void inside_scan_kernel(DP_DECL_PARAMS);
++extern __global__ void cyk_fast_scan_kernel(DP_DECL_PARAMS);
++extern __global__ void inside_scan_kernel_full(DP_DECL_PARAMS);
++extern __global__ void cyk_fast_scan_kernel_full(DP_DECL_PARAMS);
++extern __global__ void inside_scan_kernel_full_256(DP_DECL_PARAMS);
++extern __global__ void cyk_fast_scan_kernel_full_256(DP_DECL_PARAMS);
++extern __global__ void inside_scan_kernel_full_wide(DP_DECL_PARAMS);
++extern __global__ void cyk_fast_scan_kernel_full_wide(DP_DECL_PARAMS);
+ 
+-/* Kernel selection by workspace layout (identical signatures). */
+ typedef decltype(&inside_scan_kernel) dp_kernel_t;
+-static dp_kernel_t inside_kernel_for(const GPU_ScanWorkspace *ws) {
+-    return ws->full_layout ? inside_scan_kernel_full : inside_scan_kernel;
++static dp_kernel_t inside_kernel_for(const GPU_ScanWorkspace *ws, int threads_per_block) {
++    if (!ws->full_layout) return inside_scan_kernel;
++    if (threads_per_block > 256) return inside_scan_kernel_full_wide;
++    if (threads_per_block > 128) return inside_scan_kernel_full_256;
++    return inside_scan_kernel_full;
+ }
+-static dp_kernel_t cyk_kernel_for(const GPU_ScanWorkspace *ws) {
+-    return ws->full_layout ? cyk_fast_scan_kernel_full : cyk_fast_scan_kernel;
++static dp_kernel_t cyk_kernel_for(const GPU_ScanWorkspace *ws, int threads_per_block) {
++    if (!ws->full_layout) return cyk_fast_scan_kernel;
++    if (threads_per_block > 256) return cyk_fast_scan_kernel_full_wide;
++    if (threads_per_block > 128) return cyk_fast_scan_kernel_full_256;
++    return cyk_fast_scan_kernel_full;
++}
++static size_t bif_smem_bytes(const GPU_CM_Device *dev) {
++    int y = (dev->sched_max_bif_y_len > 0 && dev->sched_max_bif_y_len <= 4096) ? dev->sched_max_bif_y_len : 0;
++    int r = (dev->has_local_begins && dev->W + 1 <= 4096) ? (dev->W + 1) : 0;
++    return (size_t)(y + r) * sizeof(float);
++}
++static void configure_smem_carveout(dp_kernel_t k) {
++    static int done = 0;
++    if (!done) {
++        done = 1;
++        cudaFuncSetAttribute((const void *)inside_scan_kernel, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)cyk_fast_scan_kernel, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)inside_scan_kernel_full, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)cyk_fast_scan_kernel_full, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)inside_scan_kernel_full_256, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)cyk_fast_scan_kernel_full_256, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)inside_scan_kernel_full_wide, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++        cudaFuncSetAttribute((const void *)cyk_fast_scan_kernel_full_wide, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
++    }
++    (void)k;
+ }
+ static GPU_DPLayout layout_of(const GPU_CM_Device *dev, const GPU_ScanWorkspace *ws) {
+     GPU_DPLayout z = {};
+@@ -190,12 +195,15 @@ static int cells_finish(const GPU_Null3 *cfg, GPU_Null3 *n3)
+ static GPU_LevelSched level_sched_of(const GPU_CM_Device *dev)
+ {
+     GPU_LevelSched s;
+-    s.n_levels          = dev->sched_n_levels;
+-    s.lvl_simple_begin  = dev->d_lvl_simple_begin;
+-    s.simple_state      = dev->d_simple_state;
+-    s.simple_item_start = dev->d_simple_item_start;
+-    s.lvl_il_begin      = dev->d_lvl_il_begin;
+-    s.il_state          = dev->d_il_state;
++    s.n_levels        = dev->sched_n_levels;
++    s.lvl_task_begin  = dev->d_lvl_task_begin;
++    s.simple_tasks    = dev->d_simple_tasks;
++    s.lvl_il_begin    = dev->d_lvl_il_begin;
++    s.il_state        = dev->d_il_state;
++    s.lvl_bif_begin   = dev->d_lvl_bif_begin;
++    s.bif_state       = dev->d_bif_state;
++    s.lvl_min_d       = dev->d_lvl_min_d;
++    s.max_bif_y_len   = dev->sched_max_bif_y_len <= 4096 ? dev->sched_max_bif_y_len : 0;
+     return s;
+ }
+ 
+@@ -216,15 +224,38 @@ static int
+ get_threads_per_block(void)
+ {
+     const char *env = getenv("GPU_BLOCK_SIZE");
+-    if (env) {
++    if (env && strcmp(env, "auto") != 0) {
+         int v = atoi(env);
+-        if (v == 32 || v == 64 || v == 128 || v == 192 || v == 256)
++        if (v == 32 || v == 64 || v == 128 || v == 192 || v == 256 || v == 512)
+             return v;
+         fprintf(stderr, "[gpu_batch] invalid GPU_BLOCK_SIZE=%s, using 128\n", env);
+     }
+     return 128;
+ }
+ 
++static int
++get_adaptive_threads_per_block(int n_windows, int full_layout)
++{
++    const char *env = getenv("GPU_BLOCK_SIZE");
++    if (env && strcmp(env, "auto") != 0) {
++        int v = atoi(env);
++        if (v == 32 || v == 64 || v == 128 || v == 192 || v == 256 || v == 512)
++            return v;
++    }
++    int dev = 0;
++    static int num_sms = -1;
++    if (num_sms < 0) {
++        cudaDeviceProp prop;
++        if (cudaGetDevice(&dev) == cudaSuccess && cudaGetDeviceProperties(&prop, dev) == cudaSuccess)
++            num_sms = prop.multiProcessorCount;
++        else
++            num_sms = 132;
++    }
++    if (full_layout && n_windows <= 2 * num_sms) return 512;
++    if (full_layout && n_windows <= 4 * num_sms) return 256;
++    return 128;
++}
++
+ /* Safe for the public digital-sequence API as well as FASTA-based callers.
+  * A model with a nonzero IL score or a batch containing gap/nonresidue codes
+  * takes the original implementation. Sentinels are not sequence residues. */
+@@ -248,6 +279,7 @@ static int il_zero_enabled(const GPU_CM_Device *dev, const GPU_Window *windows,
+  * device at the configured block size (occupancy x SM count). The scanner uses
+  * it to size tiles so a model's tiles fill whole waves. */
+ int gpu_dp_resident_blocks(int cyk);
++int gpu_dp_resident_blocks_dev(const GPU_CM_Device *dev, int cyk);
+ 
+ int
+ gpu_inside_resident_blocks(void)
+@@ -256,22 +288,40 @@ gpu_inside_resident_blocks(void)
+ }
+ 
+ int
+-gpu_dp_resident_blocks(int cyk)
++gpu_dp_resident_blocks_dev(const GPU_CM_Device *dev, int cyk)
+ {
+-    /* Cached per process: occupancy depends only on kernel, device and block size. */
+-    static int cached[2] = { -1, -1 };
+-    if (cached[cyk ? 1 : 0] >= 0) return cached[cyk ? 1 : 0];
+-    int dev = 0, per_sm = 0;
++    if (cyk && gpu_m8_enabled() && dev && dev->d_m5_fused_tasks) {
++        int r = gpu_m8_resident_windows(dev);
++        if (r > 0) return r;
++    }
++    if (gpu_m7_enabled_for(cyk) && dev && dev->m7_plan) {
++        int r = gpu_m7_resident_blocks(dev, cyk);
++        if (r > 0) return r;
++    }
++    int bs = get_threads_per_block();
++    if (gpu_m5_enabled() && dev && dev->d_m5_fused_tasks) {
++        int r = gpu_m5_resident_blocks(dev, cyk, bs);
++        if (r > 0) return r;
++    }
++    int dev_id = 0, per_sm = 0;
+     cudaDeviceProp prop;
+-    if (cudaGetDevice(&dev) != cudaSuccess || cudaGetDeviceProperties(&prop, dev) != cudaSuccess)
++    if (cudaGetDevice(&dev_id) != cudaSuccess || cudaGetDeviceProperties(&prop, dev_id) != cudaSuccess)
+         return 0;
+-    cudaError_t rc = cyk
+-        ? cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, cyk_fast_scan_kernel, get_threads_per_block(), 0)
+-        : cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, inside_scan_kernel, get_threads_per_block(), 0);
++    dp_kernel_t k = cyk
++        ? ((bs > 256) ? cyk_fast_scan_kernel_full_wide : (bs > 128 ? cyk_fast_scan_kernel_full_256 : cyk_fast_scan_kernel_full))
++        : ((bs > 256) ? inside_scan_kernel_full_wide   : (bs > 128 ? inside_scan_kernel_full_256   : inside_scan_kernel_full));
++    configure_smem_carveout(k);
++    size_t smem = dev ? bif_smem_bytes(dev) : 0;
++    cudaError_t rc = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, k, bs, smem);
+     if (rc != cudaSuccess)
+         return 0;
+-    cached[cyk ? 1 : 0] = per_sm * prop.multiProcessorCount;
+-    return cached[cyk ? 1 : 0];
++    return per_sm * prop.multiProcessorCount;
++}
++
++int
++gpu_dp_resident_blocks(int cyk)
++{
++    return gpu_dp_resident_blocks_dev(NULL, cyk);
+ }
+ 
+ /* Internal: dispatch exactly n_windows (must be <= ws->max_batch) */
+@@ -459,31 +509,41 @@ gpu_batch_inside_scan_single(
+     CUDA_CHECK(cudaMemcpy(d_win_i0,     h_win_i0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(d_win_j0,     h_win_j0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+ 
+-    int threads_per_block = get_threads_per_block();
+-    int blocks = n_windows;
++    int threads_per_block = get_adaptive_threads_per_block(n_windows, ws->full_layout);
++    int grid = n_windows < ws->max_batch ? n_windows : ws->max_batch;
++    int *d_next_win = NULL;
++    float *d_vsc_out = ws->d_vsc_root;
++    if (n_windows > ws->max_batch) {
++        CUDA_CHECK(gpu_dev_malloc(&d_next_win, sizeof(int)));
++        CUDA_CHECK(cudaMemset(d_next_win, 0, sizeof(int)));
++        CUDA_CHECK(gpu_dev_malloc(&d_vsc_out, (size_t)n_windows * sizeof(float)));
++    }
++    dp_kernel_t kfn = inside_kernel_for(ws, threads_per_block);
++    configure_smem_carveout(kfn);
+ 
+-    inside_kernel_for(ws)<<<blocks, threads_per_block>>>(
++    kfn<<<grid, threads_per_block, bif_smem_bytes(dev)>>>(
+         dev->M, dev->W, dev->abc_Kp, dev->el_selfsc,
+         dev->has_local_begins, dev->n_begl,
+         dev->d_sttype, dev->d_stid, dev->d_cfirst, dev->d_cnum,
+         dev->d_emitmode, dev->d_sd, dev->d_sdr,
+         dev->d_tsc, dev->d_oesc, dev->d_oesc_offset,
+-        dev->d_beginsc, dev->d_init_sc, dev->d_begl_map,
++        dev->d_beginsc, dev->d_endsc, dev->d_begl_map,
+         dev->d_dmin1, dev->d_dmax1,
+         d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0,
+         n_windows,
+         ws->d_alpha, ws->d_alpha_begl,
+-        ws->d_vsc_root,
++        d_vsc_out,
+         NULL, 0,
+         NULL, 0,
+         il_zero_enabled(dev, windows, n_windows),
+         ws->begl_packed_width, dev->d_begl_offsets, dev->d_begl_lo, dev->d_begl_width,
+-        level_sched_of(dev), 0.0f, NULL, GPU_Null3{}, layout_of(dev, ws)
++        level_sched_of(dev), 0.0f, NULL, GPU_Null3{}, layout_of(dev, ws), d_next_win, NULL
+     );
+     CUDA_CHECK(cudaGetLastError());
+     CUDA_CHECK(cudaDeviceSynchronize());
+ 
+-    CUDA_CHECK(cudaMemcpy(scores, ws->d_vsc_root, n_windows * sizeof(float), cudaMemcpyDeviceToHost));
++    CUDA_CHECK(cudaMemcpy(scores, d_vsc_out, n_windows * sizeof(float), cudaMemcpyDeviceToHost));
++    if (d_next_win) { gpu_dev_free(d_next_win); gpu_dev_free(d_vsc_out); }
+ 
+     gpu_dev_free(d_dsq_batch);
+     gpu_dev_free(d_dsq_offset);
+@@ -569,8 +629,16 @@ gpu_batch_inside_scan_perj_single(
+     CUDA_CHECK(gpu_dev_malloc(&d_win_i0,     n_windows * sizeof(int64_t)));
+     CUDA_CHECK(gpu_dev_malloc(&d_win_j0,     n_windows * sizeof(int64_t)));
+     CUDA_CHECK(gpu_dev_malloc(&d_bestsc_j,   (size_t)n_windows * perj_stride * sizeof(float)));
++    int grid = n_windows < ws->max_batch ? n_windows : ws->max_batch;
++    int *d_next_win = NULL;
++    float *d_vsc_out = ws->d_vsc_root;
++    if (n_windows > ws->max_batch) {
++        CUDA_CHECK(gpu_dev_malloc(&d_next_win, sizeof(int)));
++        CUDA_CHECK(cudaMemset(d_next_win, 0, sizeof(int)));
++        CUDA_CHECK(gpu_dev_malloc(&d_vsc_out, (size_t)n_windows * sizeof(float)));
++    }
+     GPU_Null3 n3;
+-    CUDA_CHECK(make_null3(n3_cfg, n_windows, dev->W, &n3) == 0 ? cudaSuccess : cudaErrorMemoryAllocation);
++    CUDA_CHECK(make_null3(n3_cfg, grid, dev->W, &n3) == 0 ? cudaSuccess : cudaErrorMemoryAllocation);
+     CUDA_CHECK(cells_begin(n3_cfg, &n3) == 0 ? cudaSuccess : cudaErrorMemoryAllocation);
+ 
+     CUDA_CHECK(cudaMemcpy(d_dsq_batch,  h_dsq_batch,  total_residues * sizeof(uint8_t), cudaMemcpyHostToDevice));
+@@ -578,31 +646,69 @@ gpu_batch_inside_scan_perj_single(
+     CUDA_CHECK(cudaMemcpy(d_win_i0,     h_win_i0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(d_win_j0,     h_win_j0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+ 
+-    int threads_per_block = get_threads_per_block();
+-    inside_kernel_for(ws)<<<n_windows, threads_per_block>>>(
+-        dev->M, dev->W, dev->abc_Kp, dev->el_selfsc,
+-        dev->has_local_begins, dev->n_begl,
+-        dev->d_sttype, dev->d_stid, dev->d_cfirst, dev->d_cnum,
+-        dev->d_emitmode, dev->d_sd, dev->d_sdr,
+-        dev->d_tsc, dev->d_oesc, dev->d_oesc_offset,
+-        dev->d_beginsc, dev->d_init_sc, dev->d_begl_map,
+-        dev->d_dmin1, dev->d_dmax1,
+-        d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0,
+-        n_windows,
+-        ws->d_alpha, ws->d_alpha_begl,
+-        ws->d_vsc_root,
+-        d_bestsc_j, perj_stride,
+-        NULL, 0, il_zero_enabled(dev, windows, n_windows),
+-        ws->begl_packed_width, dev->d_begl_offsets, dev->d_begl_lo, dev->d_begl_width,
+-        level_sched_of(dev), 0.0f, NULL, n3, layout_of(dev, ws));
+-    CUDA_CHECK(cudaGetLastError());
+-    CUDA_CHECK(cudaDeviceSynchronize());
++    int threads_per_block = get_adaptive_threads_per_block(n_windows, ws->full_layout);
++    unsigned long long *d_prof = NULL;
++    if (getenv("GPU_CLOCK_PROF")) {
++        CUDA_CHECK(gpu_dev_malloc(&d_prof, 5 * sizeof(unsigned long long)));
++        CUDA_CHECK(cudaMemset(d_prof, 0, 5 * sizeof(unsigned long long)));
++    }
++#ifdef CALIB_RECORDS
++    int use_m5 = (ws->full_layout && gpu_m5_enabled() && dev->d_m5_fused_tasks);
++#else
++    int use_m5 = (ws->full_layout && gpu_m5_enabled() && dev->d_m5_fused_tasks && !n3.cells);
++#endif
++    if (use_m5) {
++        float kms = 0.0f;
++        int want_t = (getenv("GPU_PERF_CM_TIMING") != NULL);
++        CUDA_CHECK(gpu_m5_launch(
++            dev, 0, grid, threads_per_block,
++            d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows,
++            ws->d_alpha, ws->d_alpha_begl, d_vsc_out, d_bestsc_j, perj_stride,
++            il_zero_enabled(dev, windows, n_windows), 0.0f, NULL, n3, d_next_win, d_prof,
++            want_t ? &kms : NULL));
++        if (want_t) {
++            int res_b = gpu_m5_resident_blocks(dev, 0, threads_per_block);
++            fprintf(stderr, "[M5_DISPATCH]\tkind=INS\tgrid=%d\tbs=%d\tres=%d\twin=%d\tkernel_ms=%.3f\n",
++                    grid, threads_per_block, res_b, n_windows, kms);
++        }
++    } else {
++        dp_kernel_t kfn = inside_kernel_for(ws, threads_per_block);
++        configure_smem_carveout(kfn);
++        kfn<<<grid, threads_per_block, bif_smem_bytes(dev)>>>(
++            dev->M, dev->W, dev->abc_Kp, dev->el_selfsc,
++            dev->has_local_begins, dev->n_begl,
++            dev->d_sttype, dev->d_stid, dev->d_cfirst, dev->d_cnum,
++            dev->d_emitmode, dev->d_sd, dev->d_sdr,
++            dev->d_tsc, dev->d_oesc, dev->d_oesc_offset,
++            dev->d_beginsc, dev->d_endsc, dev->d_begl_map,
++            dev->d_dmin1, dev->d_dmax1,
++            d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0,
++            n_windows,
++            ws->d_alpha, ws->d_alpha_begl,
++            d_vsc_out,
++            d_bestsc_j, perj_stride,
++            NULL, 0, il_zero_enabled(dev, windows, n_windows),
++            ws->begl_packed_width, dev->d_begl_offsets, dev->d_begl_lo, dev->d_begl_width,
++            level_sched_of(dev), 0.0f, NULL, n3, layout_of(dev, ws), d_next_win, d_prof);
++        CUDA_CHECK(cudaGetLastError());
++        CUDA_CHECK(cudaDeviceSynchronize());
++    }
++    if (d_prof) {
++        unsigned long long hp[5] = {};
++        cudaMemcpy(hp, d_prof, sizeof(hp), cudaMemcpyDeviceToHost);
++        double tot = (double)(hp[0] + hp[1] + hp[2] + hp[3] + hp[4]);
++        if (tot > 0.0)
++            fprintf(stderr, "[CLOCK_PROF]\tkind=INS\tgrid=%d\tbs=%d\tinit=%.1f%%\tsimple=%.1f%%\til=%.1f%%\tbif=%.1f%%\troot=%.1f%%\n",
++                    grid, threads_per_block, 100.0*hp[0]/tot, 100.0*hp[1]/tot, 100.0*hp[2]/tot, 100.0*hp[3]/tot, 100.0*hp[4]/tot);
++        gpu_dev_free(d_prof);
++    }
+ 
+-    CUDA_CHECK(cudaMemcpy(scores, ws->d_vsc_root, n_windows * sizeof(float), cudaMemcpyDeviceToHost));
++    CUDA_CHECK(cudaMemcpy(scores, d_vsc_out, n_windows * sizeof(float), cudaMemcpyDeviceToHost));
+     CUDA_CHECK(cudaMemcpy(bestsc_j, d_bestsc_j,
+                           (size_t)n_windows * perj_stride * sizeof(float), cudaMemcpyDeviceToHost));
+     CUDA_CHECK(cells_finish(n3_cfg, &n3) == 0 ? cudaSuccess : cudaErrorUnknown);
+ 
++    if (d_next_win) { gpu_dev_free(d_next_win); gpu_dev_free(d_vsc_out); }
+     gpu_dev_free(d_dsq_batch); gpu_dev_free(d_dsq_offset); gpu_dev_free(d_win_i0);
+     gpu_dev_free(d_win_j0); gpu_dev_free(d_bestsc_j);
+     gpu_dev_free(n3.act);
+@@ -617,18 +723,55 @@ gpu_batch_inside_scan_perj(
+     float *scores, float *bestsc_j, int perj_stride, const GPU_Null3 *n3)
+ {
+     if (n_windows <= 0) return 0;
+-    int max_b = ws->max_batch;
+-    if (n_windows <= max_b)
++    /* Persistent pool handles arbitrary n_windows with ws->max_batch workspace slots;
++     * only split if per-j output buffer would exceed 2 GiB. */
++    size_t per_win_out = (size_t)perj_stride * sizeof(float);
++    int max_chunk = per_win_out ? (int)((2ULL << 30) / per_win_out) : n_windows;
++    if (max_chunk < ws->max_batch) max_chunk = ws->max_batch;
++    if (n_windows <= max_chunk) {
++#ifdef CALIB_RECORDS
++        if (ws->full_layout && gpu_m7_enabled_for(0) && dev->m7_plan) {
++#else
++        if (ws->full_layout && gpu_m7_enabled_for(0) && dev->m7_plan && (!n3 || !n3->h_cells)) {
++#endif
++            int rc7 = gpu_m7_scan_perj(dev, 0, windows, n_windows, scores, bestsc_j,
++                                       perj_stride, 0.0f, NULL, n3, il_zero_enabled(dev, windows, n_windows));
++            if (rc7 == 0) return 0;
++            if (rc7 != -2) return rc7;
++        }
++        if (ws->full_layout && (!n3 || !n3->h_cells) && n_windows >= simt32_min_windows()) {
++            int rc32 = gpu_simt32_scan_perj(dev, 0, windows, n_windows, scores, bestsc_j,
++                                            perj_stride, 0.0f, NULL, n3, il_zero_enabled(dev, windows, n_windows));
++            if (rc32 == 0) return 0;
++            if (rc32 != -2) return rc32;
++        }
+         return gpu_batch_inside_scan_perj_single(dev, ws, windows, n_windows,
+                                                  scores, bestsc_j, perj_stride, n3);
+-    int n_batches = (n_windows + max_b - 1) / max_b;
+-    fprintf(stderr, "[gpu_batch_inside_perj] auto-splitting %d windows into %d sub-batches of <=%d\n",
+-            n_windows, n_batches, max_b);
++    }
++    int n_batches = (n_windows + max_chunk - 1) / max_chunk;
+     for (int b = 0; b < n_batches; b++) {
+-        int start = b * max_b;
+-        int count = (start + max_b <= n_windows) ? max_b : (n_windows - start);
++        int start = b * max_chunk;
++        int count = (start + max_chunk <= n_windows) ? max_chunk : (n_windows - start);
+         GPU_Null3 sub; const GPU_Null3 *subp = n3;
+         if (n3) { sub = *n3; sub.cell_win_base = n3->cell_win_base + start; subp = &sub; }
++#ifdef CALIB_RECORDS
++        if (ws->full_layout && gpu_m7_enabled_for(0) && dev->m7_plan) {
++#else
++        if (ws->full_layout && gpu_m7_enabled_for(0) && dev->m7_plan && (!subp || !subp->h_cells)) {
++#endif
++            int rc7 = gpu_m7_scan_perj(dev, 0, windows + start, count, scores + start,
++                                       bestsc_j + (size_t)start * perj_stride,
++                                       perj_stride, 0.0f, NULL, subp, il_zero_enabled(dev, windows + start, count));
++            if (rc7 == 0) continue;
++            if (rc7 != -2) return rc7;
++        }
++        if (ws->full_layout && (!subp || !subp->h_cells) && count >= simt32_min_windows()) {
++            int rc32 = gpu_simt32_scan_perj(dev, 0, windows + start, count, scores + start,
++                                            bestsc_j + (size_t)start * perj_stride,
++                                            perj_stride, 0.0f, NULL, subp, il_zero_enabled(dev, windows + start, count));
++            if (rc32 == 0) continue;
++            if (rc32 != -2) return rc32;
++        }
+         int rc = gpu_batch_inside_scan_perj_single(
+             dev, ws, windows + start, count,
+             scores + start, bestsc_j + (size_t)start * perj_stride, perj_stride, subp);
+@@ -684,14 +827,16 @@ gpu_batch_inside_scan_alpha0_single(
+     CUDA_CHECK(cudaMemcpy(d_win_i0,     h_win_i0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(d_win_j0,     h_win_j0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+ 
+-    int threads_per_block = get_threads_per_block();
+-    inside_kernel_for(ws)<<<n_windows, threads_per_block>>>(
++    int threads_per_block = get_adaptive_threads_per_block(n_windows, ws->full_layout);
++    dp_kernel_t kfn = inside_kernel_for(ws, threads_per_block);
++    configure_smem_carveout(kfn);
++    kfn<<<n_windows, threads_per_block, bif_smem_bytes(dev)>>>(
+         dev->M, dev->W, dev->abc_Kp, dev->el_selfsc,
+         dev->has_local_begins, dev->n_begl,
+         dev->d_sttype, dev->d_stid, dev->d_cfirst, dev->d_cnum,
+         dev->d_emitmode, dev->d_sd, dev->d_sdr,
+         dev->d_tsc, dev->d_oesc, dev->d_oesc_offset,
+-        dev->d_beginsc, dev->d_init_sc, dev->d_begl_map,
++        dev->d_beginsc, dev->d_endsc, dev->d_begl_map,
+         dev->d_dmin1, dev->d_dmax1,
+         d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0,
+         n_windows,
+@@ -700,7 +845,7 @@ gpu_batch_inside_scan_alpha0_single(
+         NULL, perj_stride,
+         d_alpha0_jd, alpha0_dstride, il_zero_enabled(dev, windows, n_windows),
+         ws->begl_packed_width, dev->d_begl_offsets, dev->d_begl_lo, dev->d_begl_width,
+-        level_sched_of(dev), 0.0f, NULL, GPU_Null3{}, layout_of(dev, ws));
++        level_sched_of(dev), 0.0f, NULL, GPU_Null3{}, layout_of(dev, ws), NULL, NULL);
+     CUDA_CHECK(cudaGetLastError());
+     CUDA_CHECK(cudaDeviceSynchronize());
+ 
+@@ -767,7 +912,8 @@ static int
+ gpu_batch_cyk_fast_single(const GPU_CM_Device *dev, GPU_ScanWorkspace *ws,
+                           const GPU_Window *windows, int n_windows, float *scores,
+                           float *bestsc_j, int perj_stride, float *alpha0_jd, int alpha0_dstride,
+-                          float dmin_cut, int *dmin_j, const GPU_Null3 *n3_cfg)
++                          float dmin_cut, int *dmin_j, const GPU_Null3 *n3_cfg,
++                          int bs_override = 0)
+ {
+     if (dmin_j && !bestsc_j) return -1;
+     if (n_windows <= 0) return 0;
+@@ -797,37 +943,96 @@ gpu_batch_cyk_fast_single(const GPU_CM_Device *dev, GPU_ScanWorkspace *ws,
+     if (perj_count) CUDA_CHECK(gpu_dev_malloc(&d_bestsc_j, perj_count * sizeof(float)));
+     if (a0_count)   CUDA_CHECK(gpu_dev_malloc(&d_alpha0_jd, a0_count * sizeof(float)));
+     if (dmin_j)     CUDA_CHECK(gpu_dev_malloc(&d_dmin_j, perj_count * sizeof(int)));
++    int grid = n_windows < ws->max_batch ? n_windows : ws->max_batch;
++    int *d_next_win = NULL;
++    float *d_vsc_out = ws->d_vsc_root;
++    if (n_windows > ws->max_batch) {
++        CUDA_CHECK(gpu_dev_malloc(&d_next_win, sizeof(int)));
++        CUDA_CHECK(cudaMemset(d_next_win, 0, sizeof(int)));
++        CUDA_CHECK(gpu_dev_malloc(&d_vsc_out, (size_t)n_windows * sizeof(float)));
++    }
+     GPU_Null3 n3;
+-    CUDA_CHECK(make_null3(bestsc_j ? n3_cfg : NULL, n_windows, dev->W, &n3) == 0 ? cudaSuccess : cudaErrorMemoryAllocation);
++    CUDA_CHECK(make_null3(bestsc_j ? n3_cfg : NULL, grid, dev->W, &n3) == 0 ? cudaSuccess : cudaErrorMemoryAllocation);
+     CUDA_CHECK(cells_begin(n3_cfg, &n3) == 0 ? cudaSuccess : cudaErrorMemoryAllocation);
+     CUDA_CHECK(cudaMemcpy(d_dsq_batch,  h_dsq_batch,  total_residues * sizeof(uint8_t), cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(d_dsq_offset, h_dsq_offset, n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(d_win_i0,     h_win_i0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(d_win_j0,     h_win_j0,     n_windows * sizeof(int64_t),      cudaMemcpyHostToDevice));
+ 
+-    cyk_kernel_for(ws)<<<n_windows, get_threads_per_block()>>>(
+-        dev->M, dev->W, dev->abc_Kp, dev->el_selfsc,
+-        dev->has_local_begins, dev->n_begl,
+-        dev->d_sttype, dev->d_stid, dev->d_cfirst, dev->d_cnum,
+-        dev->d_emitmode, dev->d_sd, dev->d_sdr,
+-        dev->d_tsc, dev->d_oesc, dev->d_oesc_offset,
+-        dev->d_beginsc, dev->d_init_sc, dev->d_begl_map,
+-        dev->d_dmin1, dev->d_dmax1,
+-        d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0,
+-        n_windows,
+-        ws->d_alpha, ws->d_alpha_begl,
+-        ws->d_vsc_root,
+-        d_bestsc_j, perj_stride,
+-        d_alpha0_jd, alpha0_dstride, il_zero_enabled(dev, windows, n_windows),
+-        ws->begl_packed_width, dev->d_begl_offsets, dev->d_begl_lo, dev->d_begl_width,
+-        level_sched_of(dev), dmin_cut, d_dmin_j, n3, layout_of(dev, ws));
+-    CUDA_CHECK(cudaGetLastError());
+-    CUDA_CHECK(cudaDeviceSynchronize());
+-    CUDA_CHECK(cudaMemcpy(scores, ws->d_vsc_root, n_windows * sizeof(float), cudaMemcpyDeviceToHost));
++    int threads_per_block = (bs_override > 0) ? bs_override : get_adaptive_threads_per_block(n_windows, ws->full_layout);
++    /* Clamp grid to resident blocks of chosen bs so ws/L2 stays hot */
++    if (bs_override > 0 && ws->full_layout && gpu_m5_enabled() && dev->d_m5_fused_tasks) {
++        int res_ov = gpu_m5_resident_blocks(dev, 1, threads_per_block);
++        if (res_ov > 0 && grid > res_ov) {
++            grid = res_ov;
++            if (!d_next_win && n_windows > grid) {
++                CUDA_CHECK(gpu_dev_malloc(&d_next_win, sizeof(int)));
++                CUDA_CHECK(cudaMemset(d_next_win, 0, sizeof(int)));
++                CUDA_CHECK(gpu_dev_malloc(&d_vsc_out, (size_t)n_windows * sizeof(float)));
++            }
++        }
++    }
++    unsigned long long *d_prof = NULL;
++    if (getenv("GPU_CLOCK_PROF")) {
++        CUDA_CHECK(gpu_dev_malloc(&d_prof, 5 * sizeof(unsigned long long)));
++        CUDA_CHECK(cudaMemset(d_prof, 0, 5 * sizeof(unsigned long long)));
++    }
++#ifdef CALIB_RECORDS
++    int use_m5 = (ws->full_layout && gpu_m5_enabled() && dev->d_m5_fused_tasks && !d_alpha0_jd);
++#else
++    int use_m5 = (ws->full_layout && gpu_m5_enabled() && dev->d_m5_fused_tasks && !n3.cells && !d_alpha0_jd);
++#endif
++    if (use_m5) {
++        float kms = 0.0f;
++        int want_t = (getenv("GPU_PERF_CM_TIMING") != NULL);
++        CUDA_CHECK(gpu_m5_launch(
++            dev, 1, grid, threads_per_block,
++            d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows,
++            ws->d_alpha, ws->d_alpha_begl, d_vsc_out, d_bestsc_j, perj_stride,
++            il_zero_enabled(dev, windows, n_windows), dmin_cut, d_dmin_j, n3, d_next_win, d_prof,
++            want_t ? &kms : NULL));
++        if (want_t) {
++            int res_b = gpu_m5_resident_blocks(dev, 1, threads_per_block);
++            fprintf(stderr, "[M5_DISPATCH]\tkind=CYK\tgrid=%d\tbs=%d\tres=%d\twin=%d\tkernel_ms=%.3f\n",
++                    grid, threads_per_block, res_b, n_windows, kms);
++        }
++    } else {
++        dp_kernel_t kfn = cyk_kernel_for(ws, threads_per_block);
++        configure_smem_carveout(kfn);
++        kfn<<<grid, threads_per_block, bif_smem_bytes(dev)>>>(
++            dev->M, dev->W, dev->abc_Kp, dev->el_selfsc,
++            dev->has_local_begins, dev->n_begl,
++            dev->d_sttype, dev->d_stid, dev->d_cfirst, dev->d_cnum,
++            dev->d_emitmode, dev->d_sd, dev->d_sdr,
++            dev->d_tsc, dev->d_oesc, dev->d_oesc_offset,
++            dev->d_beginsc, dev->d_endsc, dev->d_begl_map,
++            dev->d_dmin1, dev->d_dmax1,
++            d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0,
++            n_windows,
++            ws->d_alpha, ws->d_alpha_begl,
++            d_vsc_out,
++            d_bestsc_j, perj_stride,
++            d_alpha0_jd, alpha0_dstride, il_zero_enabled(dev, windows, n_windows),
++            ws->begl_packed_width, dev->d_begl_offsets, dev->d_begl_lo, dev->d_begl_width,
++            level_sched_of(dev), dmin_cut, d_dmin_j, n3, layout_of(dev, ws), d_next_win, d_prof);
++        CUDA_CHECK(cudaGetLastError());
++        CUDA_CHECK(cudaDeviceSynchronize());
++    }
++    if (d_prof) {
++        unsigned long long hp[5] = {};
++        cudaMemcpy(hp, d_prof, sizeof(hp), cudaMemcpyDeviceToHost);
++        double tot = (double)(hp[0] + hp[1] + hp[2] + hp[3] + hp[4]);
++        if (tot > 0.0)
++            fprintf(stderr, "[CLOCK_PROF]\tkind=CYK\tgrid=%d\tbs=%d\tinit=%.1f%%\tsimple=%.1f%%\til=%.1f%%\tbif=%.1f%%\troot=%.1f%%\n",
++                    grid, threads_per_block, 100.0*hp[0]/tot, 100.0*hp[1]/tot, 100.0*hp[2]/tot, 100.0*hp[3]/tot, 100.0*hp[4]/tot);
++        gpu_dev_free(d_prof);
++    }
++    CUDA_CHECK(cudaMemcpy(scores, d_vsc_out, n_windows * sizeof(float), cudaMemcpyDeviceToHost));
+     if (dmin_j) CUDA_CHECK(cudaMemcpy(dmin_j, d_dmin_j, perj_count * sizeof(int), cudaMemcpyDeviceToHost));
+     if (perj_count) CUDA_CHECK(cudaMemcpy(bestsc_j, d_bestsc_j, perj_count * sizeof(float), cudaMemcpyDeviceToHost));
+     if (a0_count)   CUDA_CHECK(cudaMemcpy(alpha0_jd, d_alpha0_jd, a0_count * sizeof(float), cudaMemcpyDeviceToHost));
+     CUDA_CHECK(cells_finish(n3_cfg, &n3) == 0 ? cudaSuccess : cudaErrorUnknown);
++    if (d_next_win) { gpu_dev_free(d_next_win); gpu_dev_free(d_vsc_out); }
+     gpu_dev_free(d_dsq_batch); gpu_dev_free(d_dsq_offset); gpu_dev_free(d_win_i0); gpu_dev_free(d_win_j0);
+     gpu_dev_free(d_bestsc_j); gpu_dev_free(d_alpha0_jd); gpu_dev_free(d_dmin_j); gpu_dev_free(n3.act);
+     free(h_dsq_batch); free(h_dsq_offset); free(h_win_i0); free(h_win_j0);
+@@ -841,11 +1046,101 @@ gpu_batch_cyk_fast_scan_perj(const GPU_CM_Device *dev, GPU_ScanWorkspace *ws,
+                              float dmin_cut, int *dmin_j, const GPU_Null3 *n3)
+ {
+     if (n_windows <= 0) return 0;
+-    int max_b = ws->max_batch;
+-    for (int start = 0; start < n_windows; start += max_b) {
+-        int count = (start + max_b <= n_windows) ? max_b : (n_windows - start);
++    size_t per_win_out = (size_t)perj_stride * (sizeof(float) + (dmin_j ? sizeof(int) : 0));
++    int max_chunk = per_win_out ? (int)((2ULL << 30) / per_win_out) : n_windows;
++    if (max_chunk < ws->max_batch) max_chunk = ws->max_batch;
++    for (int start = 0; start < n_windows; start += max_chunk) {
++        int count = (start + max_chunk <= n_windows) ? max_chunk : (n_windows - start);
+         GPU_Null3 sub; const GPU_Null3 *subp = n3;
+         if (n3) { sub = *n3; sub.cell_win_base = n3->cell_win_base + start; subp = &sub; }
++        if (ws->full_layout && gpu_m8_enabled() && dev->d_m5_fused_tasks && (!subp || !subp->h_cells)) {
++            int rc8 = gpu_m8_cyk_scan_perj(dev, ws->d_alpha, ws->d_alpha_begl, ws->max_batch,
++                                           windows + start, count, scores + start,
++                                           bestsc_j ? bestsc_j + (size_t)start * perj_stride : NULL,
++                                           perj_stride, dmin_cut,
++                                           dmin_j ? dmin_j + (size_t)start * perj_stride : NULL,
++                                           subp, il_zero_enabled(dev, windows + start, count));
++            if (rc8 == 0) continue;
++            if (rc8 != -2) return rc8;
++        }
++#ifdef CALIB_RECORDS
++        if (ws->full_layout && gpu_m7_enabled_for(1) && dev->m7_plan) {
++#else
++        if (ws->full_layout && gpu_m7_enabled_for(1) && dev->m7_plan && (!subp || !subp->h_cells)) {
++#endif
++            int rc7 = gpu_m7_scan_perj(dev, 1, windows + start, count, scores + start,
++                                       bestsc_j ? bestsc_j + (size_t)start * perj_stride : NULL,
++                                       perj_stride, dmin_cut,
++                                       dmin_j ? dmin_j + (size_t)start * perj_stride : NULL,
++                                       subp, il_zero_enabled(dev, windows + start, count));
++            if (rc7 == 0) continue;
++            if (rc7 != -2) return rc7;
++        }
++        if (ws->full_layout && (!subp || !subp->h_cells) && count >= simt32_min_windows()) {
++            int rc32 = gpu_simt32_scan_perj(dev, 1, windows + start, count, scores + start,
++                                            bestsc_j ? bestsc_j + (size_t)start * perj_stride : NULL,
++                                            perj_stride, dmin_cut,
++                                            dmin_j ? dmin_j + (size_t)start * perj_stride : NULL,
++                                            subp, il_zero_enabled(dev, windows + start, count));
++            if (rc32 == 0) continue;
++            if (rc32 != -2) return rc32;
++        }
++        /* Adaptive Multi-Tier length split for large CMs (W >= 800) on mixed datasets:
++         * windows are sorted descending by length by scan.cu, so long stragglers sit at the
++         * front. Launching a small long-window head (<= 528 windows) at bs=512 (264 CTAs x 16
++         * warps, 64 regs, 0 spills) eliminates single-CTA straggler starvation while the bulk
++         * short-window tail runs at bs=128 (1,056 resident CTAs)! */
++        int use_twotier = 1;
++        if (const char *tt_env = getenv("GPU_ENABLE_TWOTIER_CYK"))
++            use_twotier = (strcmp(tt_env, "0") != 0);
++        if (use_twotier && ws->full_layout && gpu_m5_enabled()
++            && dev->d_m5_fused_tasks && dev->W >= 800 && count > 1056 && (!subp || !subp->h_cells)) {
++            int long_thresh = 1000;
++            if (const char *te = getenv("GPU_CYK_LONG_THRESH")) long_thresh = atoi(te);
++            int mid_thresh = 400;
++            if (const char *me = getenv("GPU_CYK_MID_THRESH")) mid_thresh = atoi(me);
++            int long_bs = 512;
++            if (const char *be = getenv("GPU_CYK_LONG_BS")) long_bs = atoi(be);
++            int n_long = 0;
++            while (n_long < count && (windows[start + n_long].j0 - windows[start + n_long].i0 + 1) >= long_thresh)
++                n_long++;
++            if (n_long > 0 && n_long <= 528) {
++                int rc1 = gpu_batch_cyk_fast_single(dev, ws, windows + start, n_long, scores + start,
++                                                    bestsc_j ? bestsc_j + (size_t)start * perj_stride : NULL,
++                                                    perj_stride, NULL, 0, dmin_cut,
++                                                    dmin_j ? dmin_j + (size_t)start * perj_stride : NULL,
++                                                    subp, long_bs);
++                if (rc1 != 0) return rc1;
++                int off_cur = n_long;
++                if (mid_thresh > 0 && mid_thresh < long_thresh && off_cur < count) {
++                    int n_mid = 0;
++                    while (off_cur + n_mid < count
++                           && (windows[start + off_cur + n_mid].j0 - windows[start + off_cur + n_mid].i0 + 1) >= mid_thresh)
++                        n_mid++;
++                    if (n_mid > 0 && n_mid <= 528) {
++                        int mid_bs = (n_mid <= 264) ? 512 : 256;
++                        int rc_m = gpu_batch_cyk_fast_single(dev, ws, windows + start + off_cur, n_mid,
++                                                             scores + start + off_cur,
++                                                             bestsc_j ? bestsc_j + (size_t)(start + off_cur) * perj_stride : NULL,
++                                                             perj_stride, NULL, 0, dmin_cut,
++                                                             dmin_j ? dmin_j + (size_t)(start + off_cur) * perj_stride : NULL,
++                                                             subp, mid_bs);
++                        if (rc_m != 0) return rc_m;
++                        off_cur += n_mid;
++                    }
++                }
++                if (off_cur < count) {
++                    int rc2 = gpu_batch_cyk_fast_single(dev, ws, windows + start + off_cur, count - off_cur,
++                                                        scores + start + off_cur,
++                                                        bestsc_j ? bestsc_j + (size_t)(start + off_cur) * perj_stride : NULL,
++                                                        perj_stride, NULL, 0, dmin_cut,
++                                                        dmin_j ? dmin_j + (size_t)(start + off_cur) * perj_stride : NULL,
++                                                        subp, 128);
++                    if (rc2 != 0) return rc2;
++                }
++                continue;
++            }
++        }
+         int rc = gpu_batch_cyk_fast_single(dev, ws, windows + start, count, scores + start,
+                                            bestsc_j ? bestsc_j + (size_t)start * perj_stride : NULL,
+                                            perj_stride, NULL, 0, dmin_cut,
+diff --git a/src/gpu_transfer.cu b/src/gpu_transfer.cu
+index cebfd11..f7dc1e9 100644
+--- a/src/gpu_transfer.cu
++++ b/src/gpu_transfer.cu
+@@ -157,6 +157,12 @@ gpu_cm_host_destroy(GPU_CM_Host *h)
+ 
+ int gpu_build_level_schedule(const GPU_CM_Host *h, GPU_CM_Device *dev);
+ int gpu_build_full_layout(const GPU_CM_Host *h, GPU_CM_Device *dev);
++extern "C" void *gpu_m7_plan_create(const GPU_CM_Host *h);
++extern "C" void  gpu_m7_plan_destroy(void *ptr);
++extern "C" int   gpu_m7_enabled(void);
++extern "C" void *gpu_m6_tables_create(const GPU_CM_Host *h);
++extern "C" void  gpu_m6_tables_destroy(void *ptr);
++extern "C" int   gpu_m8_enabled(void);
+ 
+ /* ──── Upload GPU_CM_Host → GPU_CM_Device ──── */
+ 
+@@ -259,10 +265,20 @@ gpu_cm_upload(const GPU_CM_Host *h, GPU_CM_Device *dev)
+     if (gpu_build_full_layout(h, dev) != 0) return -1;
+ 
+     dev->sched_n_levels = 0;
++    dev->sched_max_bif_y_len = 0;
+     dev->d_sched_buf = NULL;
++    dev->d_simple_tasks = NULL;
++    dev->d_m5_lvl_ftask_begin = NULL;
++    dev->d_m5_fused_tasks = NULL;
++    dev->m7_plan = NULL;
++    dev->m6_tables = NULL;
+     const char *sched_env = getenv("GPU_LEVEL_SCHED");
+     if (!sched_env || strcmp(sched_env, "0") != 0)
+         if (gpu_build_level_schedule(h, dev) != 0) return -1;
++    if (gpu_m7_enabled())
++        dev->m7_plan = gpu_m7_plan_create(h);
++    if (gpu_m8_enabled())
++        dev->m6_tables = gpu_m6_tables_create(h);
+ 
+     return 0;
+ }
+@@ -350,46 +366,169 @@ gpu_build_level_schedule(const GPU_CM_Host *h, GPU_CM_Device *dev)
+         level[v] = lv;
+         if (lv + 1 > n_levels) n_levels = lv + 1;
+     }
+-    int n_simple = 0, n_il = 0;
++    const int TASK_CHUNK = 64;
++    int n_tasks = 0, n_il = 0, n_bif = 0, max_bif_y_len = 0;
+     for (int v = 1; v < M; v++) {
+         if (level[v] < 0) continue;
+-        if (h->sttype[v] == GPU_IL_st) n_il++; else n_simple++;
++        if (h->sttype[v] == GPU_IL_st) {
++            n_il++;
++        } else if (h->sttype[v] == GPU_B_st) {
++            n_bif++;
++            int y = h->cnum[v];
++            int yhi = h->dmax1[y] < h->W ? h->dmax1[y] : h->W;
++            int ylen = yhi - h->dmin1[y] + 1;
++            if (ylen > max_bif_y_len) max_bif_y_len = ylen;
++        } else {
++            int dn = h->dmin1[v];
++            int dx = h->dmax1[v] < h->W ? h->dmax1[v] : h->W;
++            if (dx >= dn) n_tasks += (dx - dn + TASK_CHUNK) / TASK_CHUNK;
++        }
+     }
+-    /* layout: lvl_simple_begin[L+1] simple_state[S] simple_item_start[S+1]
+-     *         lvl_il_begin[L+1] il_state[I] */
+-    size_t n_ints = (size_t)(n_levels + 1) * 2 + n_simple * 2 + 1 + n_il;
+-    int *buf = (int *)calloc(n_ints, sizeof(int));
+-    int *lsb = buf, *ss = lsb + n_levels + 1, *sis = ss + n_simple;
+-    int *lib = sis + n_simple + 1, *ils = lib + n_levels + 1;
+-    int ks = 0, ki = 0, items = 0;
++    /* layout: lvl_task_begin[L+1] lvl_il_begin[L+1] il_state[I]
++     *         lvl_bif_begin[L+1] bif_state[B] lvl_min_d[L] */
++    size_t n_ints = (size_t)(n_levels + 1) * 3 + (size_t)n_il + (size_t)n_bif + (size_t)n_levels;
++    int *buf = (int *)calloc(n_ints > 0 ? n_ints : 1, sizeof(int));
++    GPU_SimpleTask *tasks = (GPU_SimpleTask *)malloc((size_t)(n_tasks > 0 ? n_tasks : 1) * sizeof(GPU_SimpleTask));
++    int *ltb = buf;
++    int *lib = ltb + n_levels + 1;
++    int *ils = lib + n_levels + 1;
++    int *lbb = ils + n_il;
++    int *bfs = lbb + n_levels + 1;
++    int *lmd = bfs + n_bif;
++    int kt = 0, ki = 0, kb = 0;
+     for (int l = 0; l < n_levels; l++) {
+-        lsb[l] = ks; lib[l] = ki;
+-        for (int v = M - 1; v > 0; v--) {   /* descending v within a level */
++        ltb[l] = kt; lib[l] = ki; lbb[l] = kb;
++        int min_d = INT32_MAX;
++        for (int v = M - 1; v > 0; v--) {
+             if (level[v] != l) continue;
++            if (h->dmin1[v] < min_d) min_d = h->dmin1[v];
+             if (h->sttype[v] == GPU_IL_st) { ils[ki++] = v; continue; }
+-            ss[ks] = v; sis[ks] = items; ks++;
+-            int width = h->dmax1[v] - h->dmin1[v] + 1;
+-            items += width > 0 ? width : 0;
++            if (h->sttype[v] == GPU_B_st)  { bfs[kb++] = v; continue; }
++            int dn = h->dmin1[v];
++            int dx = h->dmax1[v] < h->W ? h->dmax1[v] : h->W;
++            for (int d0 = dn; d0 <= dx; d0 += TASK_CHUNK) {
++                int d1 = d0 + TASK_CHUNK - 1;
++                if (d1 > dx) d1 = dx;
++                tasks[kt].v = v;
++                tasks[kt].d_lo = (int16_t)d0;
++                tasks[kt].d_hi = (int16_t)d1;
++                kt++;
++            }
+         }
++        lmd[l] = min_d;
+     }
+-    lsb[n_levels] = ks; lib[n_levels] = ki; sis[n_simple] = items;
++    ltb[n_levels] = kt; lib[n_levels] = ki; lbb[n_levels] = kb;
++
++    /* Build M5 node-fused task schedule grouped by (level, sdr, cend) */
++    int *m5_ltb = (int *)calloc((size_t)(n_levels + 1), sizeof(int));
++    int m5_cap = (kt > 64) ? kt : 64;
++    GPU_M5FusedTask *m5_tasks = (GPU_M5FusedTask *)malloc((size_t)m5_cap * sizeof(GPU_M5FusedTask));
++    int m5_nt = 0;
++    auto push_m5 = [&](const GPU_M5FusedTask &t) {
++        if (m5_nt >= m5_cap) {
++            m5_cap *= 2;
++            m5_tasks = (GPU_M5FusedTask *)realloc(m5_tasks, (size_t)m5_cap * sizeof(GPU_M5FusedTask));
++        }
++        m5_tasks[m5_nt++] = t;
++    };
++    int *grp_used = (int *)calloc((size_t)M, sizeof(int));
++    for (int l = 0; l < n_levels; l++) {
++        m5_ltb[l] = m5_nt;
++        for (int v = M - 1; v > 0; v--) {
++            if (level[v] != l || grp_used[v]) continue;
++            int st = h->sttype[v];
++            if (st == GPU_E_st || st == GPU_IL_st || st == GPU_B_st) continue;
++            if (h->stid[v] == GPU_BEGL_S) {
++                grp_used[v] = 1;
++                int dn = h->dmin1[v];
++                int dx = h->dmax1[v] < h->W ? h->dmax1[v] : h->W;
++                int sd_v = h->sd[v];
++                int dplo = dn - sd_v; if (dplo < 0) dplo = 0;
++                int dphi = dx - sd_v;
++                for (int d0 = dplo; d0 <= dphi; d0 += TASK_CHUNK) {
++                    int d1 = d0 + TASK_CHUNK - 1;
++                    if (d1 > dphi) d1 = dphi;
++                    GPU_M5FusedTask t = {};
++                    t.v[0] = v; t.ns = 1; t.dp_lo = (int16_t)d0; t.dp_hi = (int16_t)d1;
++                    t.cfirst_min = h->cfirst[v]; t.cspan = (uint8_t)h->cnum[v];
++                    t.sdr = (uint8_t)(h->sdr[v] > 0 ? 1 : 0);
++                    t.is_begl = 1;
++                    push_m5(t);
++                }
++                continue;
++            }
++            /* Collect up to 3 simple non-BEGL states in same level with same sdr & cend */
++            int sdr_g = h->sdr[v] > 0 ? 1 : 0;
++            int cend_g = h->cfirst[v] + h->cnum[v];
++            int members[3]; int nm = 0;
++            int min_cf = h->cfirst[v];
++            int min_dp = 0x7fffffff, max_dp = -1;
++            for (int u = v; u > 0 && nm < 3; u--) {
++                if (level[u] != l || grp_used[u]) continue;
++                int stu = h->sttype[u];
++                if (stu == GPU_E_st || stu == GPU_IL_st || stu == GPU_B_st || h->stid[u] == GPU_BEGL_S) continue;
++                int sdru = h->sdr[u] > 0 ? 1 : 0;
++                if (sdru != sdr_g) continue;
++                if (h->cfirst[u] + h->cnum[u] != cend_g) continue;
++                /* Ensure total cspan fits in GPU_MAXCONNECT (6) */
++                int cand_cf = h->cfirst[u] < min_cf ? h->cfirst[u] : min_cf;
++                if (cend_g - cand_cf > GPU_MAXCONNECT) continue;
++                int dn = h->dmin1[u];
++                int dx = h->dmax1[u] < h->W ? h->dmax1[u] : h->W;
++                if (dx < dn) { grp_used[u] = 1; continue; }
++                int dplo = dn - h->sd[u]; if (dplo < 0) dplo = 0;
++                int dphi = dx - h->sd[u];
++                /* Only fuse if dp ranges overlap substantially (avoid wasted work) */
++                if (nm > 0 && (dphi < min_dp || dplo > max_dp)) continue;
++                grp_used[u] = 1;
++                members[nm++] = u;
++                min_cf = cand_cf;
++                if (dplo < min_dp) min_dp = dplo;
++                if (dphi > max_dp) max_dp = dphi;
++            }
++            if (nm == 0) continue;
++            for (int d0 = min_dp; d0 <= max_dp; d0 += TASK_CHUNK) {
++                int d1 = d0 + TASK_CHUNK - 1;
++                if (d1 > max_dp) d1 = max_dp;
++                GPU_M5FusedTask t = {};
++                t.ns = (uint8_t)nm;
++                for (int q = 0; q < nm; q++) t.v[q] = members[q];
++                t.dp_lo = (int16_t)d0; t.dp_hi = (int16_t)d1;
++                t.cfirst_min = min_cf;
++                t.cspan = (uint8_t)(cend_g - min_cf);
++                t.sdr = (uint8_t)sdr_g;
++                t.is_begl = 0;
++                push_m5(t);
++            }
++        }
++    }
++    m5_ltb[n_levels] = m5_nt;
++    free(grp_used);
+     free(level);
+-    if (gpu_dev_malloc(&dev->d_sched_buf, n_ints * sizeof(int)) != cudaSuccess ||
+-        cudaMemcpy(dev->d_sched_buf, buf, n_ints * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess) {
+-        free(buf);
++    if (gpu_dev_malloc(&dev->d_sched_buf, (n_ints > 0 ? n_ints : 1) * sizeof(int)) != cudaSuccess ||
++        cudaMemcpy(dev->d_sched_buf, buf, (n_ints > 0 ? n_ints : 1) * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess ||
++        gpu_dev_malloc(&dev->d_simple_tasks, (size_t)(kt > 0 ? kt : 1) * sizeof(GPU_SimpleTask)) != cudaSuccess ||
++        (kt > 0 && cudaMemcpy(dev->d_simple_tasks, tasks, (size_t)kt * sizeof(GPU_SimpleTask), cudaMemcpyHostToDevice) != cudaSuccess) ||
++        gpu_dev_malloc(&dev->d_m5_lvl_ftask_begin, (size_t)(n_levels + 1) * sizeof(int)) != cudaSuccess ||
++        cudaMemcpy(dev->d_m5_lvl_ftask_begin, m5_ltb, (size_t)(n_levels + 1) * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess ||
++        gpu_dev_malloc(&dev->d_m5_fused_tasks, (size_t)(m5_nt > 0 ? m5_nt : 1) * sizeof(GPU_M5FusedTask)) != cudaSuccess ||
++        (m5_nt > 0 && cudaMemcpy(dev->d_m5_fused_tasks, m5_tasks, (size_t)m5_nt * sizeof(GPU_M5FusedTask), cudaMemcpyHostToDevice) != cudaSuccess)) {
++        free(buf); free(tasks); free(m5_ltb); free(m5_tasks);
+         fprintf(stderr, "[level_sched] device allocation failed\n");
+         return -1;
+     }
+-    free(buf);
+-    dev->d_lvl_simple_begin  = dev->d_sched_buf;
+-    dev->d_simple_state      = dev->d_lvl_simple_begin + n_levels + 1;
+-    dev->d_simple_item_start = dev->d_simple_state + n_simple;
+-    dev->d_lvl_il_begin      = dev->d_simple_item_start + n_simple + 1;
++    free(buf); free(tasks); free(m5_ltb); free(m5_tasks);
++    dev->d_lvl_task_begin    = dev->d_sched_buf;
++    dev->d_lvl_il_begin      = dev->d_lvl_task_begin + n_levels + 1;
+     dev->d_il_state          = dev->d_lvl_il_begin + n_levels + 1;
++    dev->d_lvl_bif_begin     = dev->d_il_state + n_il;
++    dev->d_bif_state         = dev->d_lvl_bif_begin + n_levels + 1;
++    dev->d_lvl_min_d         = dev->d_bif_state + n_bif;
+     dev->sched_n_levels = n_levels;
++    dev->sched_max_bif_y_len = max_bif_y_len;
+     if (getenv("GPU_PERF_CM_TIMING"))
+-        fprintf(stderr, "[LEVEL_SCHED]\tM=%d\tlevels=%d\tsimple=%d\til=%d\titems=%d\n",
+-                M, n_levels, n_simple, n_il, items);
++        fprintf(stderr, "[LEVEL_SCHED]\tM=%d\tlevels=%d\ttasks=%d\tm5_ftasks=%d\til=%d\tbif=%d\tmax_bif_y=%d\n",
++                M, n_levels, kt, m5_nt, n_il, n_bif, max_bif_y_len);
+     return 0;
+ }
+ 
+@@ -406,7 +545,16 @@ gpu_cm_device_free(GPU_CM_Device *dev)
+     gpu_dev_free(dev->d_init_sc);  gpu_dev_free(dev->d_begl_map);
+     gpu_dev_free(dev->d_dmin1);    gpu_dev_free(dev->d_dmax1);
+     gpu_dev_free(dev->d_sched_buf);
+-    dev->d_sched_buf = NULL; dev->sched_n_levels = 0;
++    gpu_dev_free(dev->d_simple_tasks);
++    gpu_dev_free(dev->d_m5_lvl_ftask_begin);
++    gpu_dev_free(dev->d_m5_fused_tasks);
++    gpu_m7_plan_destroy(dev->m7_plan);
++    dev->m7_plan = NULL;
++    gpu_m6_tables_destroy(dev->m6_tables);
++    dev->m6_tables = NULL;
++    dev->d_sched_buf = NULL; dev->d_simple_tasks = NULL;
++    dev->d_m5_lvl_ftask_begin = NULL; dev->d_m5_fused_tasks = NULL;
++    dev->sched_n_levels = 0; dev->sched_max_bif_y_len = 0;
+     gpu_dev_free(dev->d_layout_buf);
+     dev->d_layout_buf = NULL;
+ }
+diff --git a/src/gpu_types.h b/src/gpu_types.h
+index 9a2e0b5..368c4c8 100644
+--- a/src/gpu_types.h
++++ b/src/gpu_types.h
+@@ -117,6 +117,39 @@ typedef struct {
+  * layout holds there. Each BEGL state b keeps a ring of b_ring[b] history
+  * rows (its parent B reads j-k with k <= dmax of the BEGR sibling, root local
+  * begins read k = 0) of width d_begl_width[b], starting at b_base[b]. */
++typedef struct {
++    int32_t v;
++    int16_t d_lo;
++    int16_t d_hi;
++} GPU_SimpleTask;
++
++/* M5 node-fused simple task: up to 3 non-IL, non-B, non-BEGL states in the
++ * same dependency level & sdr sharing child-end (cfirst + cnum). All member
++ * states read child values at the same dp = d - sd[s], eliminating >2x alpha
++ * loads with zero shuffles and 100% bit-exact child-loop order. */
++typedef struct {
++    int32_t v[3];         /* member state indices (valid for [0..ns-1]) */
++    int16_t dp_lo;        /* child d-range start (>= 0)                 */
++    int16_t dp_hi;        /* child d-range end (inclusive)              */
++    int32_t cfirst_min;   /* min(cfirst[v_s]) across group              */
++    uint8_t cspan;        /* max(cfirst+cnum) - cfirst_min (<= 6)       */
++    uint8_t ns;           /* number of states in group (1..3)           */
++    uint8_t sdr;          /* 0 -> read alpha[cur], 1 -> read alpha[prv] */
++    uint8_t is_begl;      /* 1 -> single BEGL_S state (ns == 1)         */
++} GPU_M5FusedTask;
++
++typedef struct {
++    int n_levels;
++    const int *lvl_ftask_begin;     /* [n_levels+1] -> index into fused_tasks */
++    const GPU_M5FusedTask *fused_tasks;
++    const int *lvl_il_begin;
++    const int *il_state;
++    const int *lvl_bif_begin;
++    const int *bif_state;
++    const int *lvl_min_d;
++    int max_bif_y_len;
++} GPU_M5Sched;
++
+ typedef struct {
+     int        full;
+     int        a_width;       /* floats per alpha row */
+@@ -168,12 +201,25 @@ typedef struct {
+      * concurrently with the other states of its level. n_levels=0 selects the
+      * legacy one-state-per-barrier loop. All arrays live in d_sched_buf. */
+     int  sched_n_levels;
++    int  sched_max_bif_y_len;
+     int *d_sched_buf;
+-    const int *d_lvl_simple_begin;  /* [n_levels+1] -> index into simple_state */
+-    const int *d_simple_state;      /* non-IL states ordered by level          */
+-    const int *d_simple_item_start; /* [n_simple+1] cumulative band widths      */
+-    const int *d_lvl_il_begin;      /* [n_levels+1] -> index into il_state      */
+-    const int *d_il_state;          /* IL states ordered by level               */
++    GPU_SimpleTask *d_simple_tasks;
++    const int *d_lvl_task_begin;    /* [n_levels+1] -> index into d_simple_tasks */
++    const int *d_lvl_il_begin;      /* [n_levels+1] -> index into il_state     */
++    const int *d_il_state;          /* IL states ordered by level              */
++    const int *d_lvl_bif_begin;     /* [n_levels+1] -> index into bif_state    */
++    const int *d_bif_state;         /* B_st states ordered by level            */
++    const int *d_lvl_min_d;         /* [n_levels] min dmin1 in level           */
++
++    /* M5 node-fused schedule (shares lvl_il / lvl_bif / lvl_min_d with sched) */
++    int *d_m5_lvl_ftask_begin;      /* [n_levels+1] */
++    GPU_M5FusedTask *d_m5_fused_tasks;
++
++    /* M7 2D (V, J) wavefront SMEM tiling plan (opaque M7PlanSet*) */
++    void *m7_plan;
++
++    /* M6 S=16 int16 quantization tables for M8 warp CYK rejector */
++    void *m6_tables;
+ 
+     /* Fully packed layout metadata (device pointers inside); always built. */
+     GPU_DPLayout full_layout;
+@@ -223,11 +269,14 @@ typedef struct {
+ /* Kernel-argument view of the level schedule (passed by value). */
+ typedef struct {
+     int n_levels;
+-    const int *lvl_simple_begin;
+-    const int *simple_state;
+-    const int *simple_item_start;
++    const int *lvl_task_begin;      /* [n_levels+1] -> index into simple_tasks */
++    const GPU_SimpleTask *simple_tasks;
+     const int *lvl_il_begin;
+     const int *il_state;
++    const int *lvl_bif_begin;
++    const int *bif_state;
++    const int *lvl_min_d;
++    int max_bif_y_len;              /* max (dmax1[y] - dmin1[y] + 1) across all B_st */
+ } GPU_LevelSched;
+ 
+ /* ---------- Batch scan workspace ---------- */
+diff --git a/src/infernal_gpu.h b/src/infernal_gpu.h
+index 4353552..77b7408 100644
+--- a/src/infernal_gpu.h
++++ b/src/infernal_gpu.h
+@@ -54,6 +54,7 @@ int    gpu_full_layout_supported(void);
+ 
+ int gpu_inside_resident_blocks(void);
+ int gpu_dp_resident_blocks(int cyk);   /* cyk=1: fast CYK kernel */
++int gpu_dp_resident_blocks_dev(const GPU_CM_Device *dev, int cyk);
+ 
+ /* Fast CYK: max-plus instantiation of the optimized Inside kernel (IL prefix
+  * max-scan, optional level schedule, packed BEGL). Bands come from the device
+diff --git a/src/inside_kernel.cu b/src/inside_kernel.cu
+index 9d603ca..f323c44 100644
+--- a/src/inside_kernel.cu
++++ b/src/inside_kernel.cu
+@@ -29,6 +29,20 @@
+  *   logsum(a, b) = max + log2(1 + 2^(min - max))
+  * Cutoff at 23.0 matches Infernal (2^-23 ≈ FLT_EPSILON).
+  */
++__device__ __forceinline__
++float fast_exp2f(float x) {
++    float r;
++    asm("ex2.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
++    return r;
++}
++
++__device__ __forceinline__
++float fast_log2f(float x) {
++    float r;
++    asm("lg2.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
++    return r;
++}
++
+ __device__ __forceinline__
+ float gpu_logsum(float a, float b) {
+     float mx = fmaxf(a, b);
+@@ -36,12 +50,7 @@ float gpu_logsum(float a, float b) {
+     if (mn < GPU_IMPOSSIBLE + 1.0f) return mx;
+     float diff = mx - mn;
+     if (diff >= 23.0f) return mx;
+-    /* Use hardware SFU intrinsics for ~2x throughput vs IEEE-compliant versions.
+-     * __log2f: fast log2, ≤4 ULP error (~8 cycles via SFU vs ~20 for log2f).
+-     * exp2f(x) = expf(x*ln2): convert to __expf (fast natural exp, ≤2 ULP).
+-     * 0.6931472f = ln(2). Total error: ≤6 ULP ≈ 7e-7 bits — negligible
+-     * vs our 0.01-bit validation tolerance on genome sequences. */
+-    return mx + __log2f(1.0f + __expf((mn - mx) * 0.6931472f));
++    return mx + fast_log2f(1.0f + fast_exp2f(mn - mx));
+ }
+ 
+ /* Semiring "addition": logsum for Inside, max for CYK. The CYK instantiation
+@@ -113,8 +122,8 @@ int begl_ring(const GPU_DPLayout &ly, int b, int W1) {
+ 
+ template <int L>
+ __device__ __forceinline__
+-int begl_slot(const GPU_DPLayout &ly, int b, int64_t j, int W1) {
+-    return (int)(j % begl_ring<L>(ly, b, W1));
++int begl_slot(const GPU_DPLayout &ly, int b, int j, int W1) {
++    return (int)((uint32_t)j % (uint32_t)begl_ring<L>(ly, b, W1));
+ }
+ 
+ template <int L>
+@@ -224,21 +233,26 @@ void atomic_max_float(float *addr, float val) {
+     else               atomicMin((unsigned int *)addr, __float_as_uint(val));
+ }
+ 
++__device__ __forceinline__
++float calc_init_sc(float endsc_v, float el_selfsc, int dp) {
++    return GPU_NOT_IMPOSSIBLE(endsc_v) ? (el_selfsc * (float)dp + endsc_v) : GPU_IMPOSSIBLE;
++}
++
+ /* One IL state for row j: alpha[v,d] = logsum(non_self[d], alpha[v,d-1]+t_self)
+  * + esc[d], evaluated as a block-wide prefix scan (see derivation in the
+  * kernel body history: h[k] = gamma[k] - CE[k] - (k-dn)*t_self, alpha[v,d] =
+  * CE[d] + (d-dn)*t_self + prefix_logsum(h)). All threads must call this.
+- * root_row != NULL additionally folds each written cell into the local-begin
+- * root maximum (level-scheduled mode). */
++ * root_base != NULL additionally folds each written cell into the local-begin
++ * root maximum at root_base[d - dmin0] (level-scheduled mode). */
+ template <bool MAXPLUS, int LY>
+ __device__ __forceinline__
+-void il_state_eval(const GPU_DPLayout &ly, int v, int64_t j, int cur, int dn, int dx, int first, int cn,
+-                   const float *tsc_v, const float *__restrict__ d_init_sc,
++void il_state_eval(const GPU_DPLayout &ly, int v, int j, int cur, int dn, int dx, int first, int cn,
++                   const float *tsc_v, float endsc_v, float cm_el_selfsc,
+                    const float *__restrict__ d_oesc, int oesc_off, const uint8_t *dsq,
+                    float *alpha, int M, int W1, int use_il_zero_emissions,
+                    float *il_scan_tails_sum, float *il_scan_tails_lsum,
+                    float *il_carry_ce, float *il_carry_pls,
+-                   float *root_row, float beginsc_v, int dmin0, int dmax0)
++                   float *root_base, float beginsc_v, int dmin0, int dmax0)
+ {
+     int tid = threadIdx.x;
+     int nthreads = blockDim.x;
+@@ -257,25 +271,20 @@ void il_state_eval(const GPU_DPLayout &ly, int v, int64_t j, int cur, int dn, in
+         for (int d_off = tid; d_off < n_d; d_off += nthreads) {
+             int d = dn + d_off;
+             int dp_y = d - 1;
+-            float sc = d_init_sc[v * W1 + dp_y];
++            float sc = calc_init_sc(endsc_v, cm_el_selfsc, dp_y);
+             for (int yoff = 0; yoff < cn; yoff++)
+                 sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, cur, y + yoff, dp_y) + tsc_v[yoff]);
+-            int i = (int)(j - d + 1);
++            int i = j - d + 1;
+             float esc_d = (!use_il_zero_emissions && oesc_off >= 0) ? d_oesc[oesc_off + dsq[i]] : 0.0f;
+             float val = sc + esc_d;
+             alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
+-            if (root_row && d >= dmin0 && d <= dmax0) atomic_max_float(&root_row[d], val + beginsc_v);
++            if (root_base && d >= dmin0 && d <= dmax0) atomic_max_float(&root_base[d - dmin0], val + beginsc_v);
+         }
+     } else {
+         if (tid == 0) { *il_carry_ce = 0.0f; *il_carry_pls = GPU_IMPOSSIBLE; }
+         __syncthreads();
+ 
+         for (int tile_start = 0; tile_start < n_d; tile_start += nthreads) {
+-            /* Race fix (2026-07-14): this barrier + the one after the
+-             * alpha write below close a block-sync gap in the IL_PAR
+-             * tile loop. Benign on sm_86 but corrupts scores on sm_80
+-             * (A100) at high block occupancy.
+-             * Value-neutral: sm_86 output is byte-identical with/without. */
+             __syncthreads();
+             int d_off = tile_start + tid;
+             int d     = dn + d_off;
+@@ -285,12 +294,12 @@ void il_state_eval(const GPU_DPLayout &ly, int v, int64_t j, int cur, int dn, in
+             float esc_d = 0.0f;
+             if (active) {
+                 int dp_y = d - 1;
+-                float sc = d_init_sc[v * W1 + dp_y];
++                float sc = calc_init_sc(endsc_v, cm_el_selfsc, dp_y);
+                 for (int yoff = 0; yoff < cn; yoff++) {
+                     if (yoff == yoff_self) continue;
+                     sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, cur, y + yoff, dp_y) + tsc_v[yoff]);
+                 }
+-                int i = (int)(j - d + 1);
++                int i = j - d + 1;
+                 esc_d = (!use_il_zero_emissions && oesc_off >= 0) ? d_oesc[oesc_off + dsq[i]] : 0.0f;
+                 gamma = sc + esc_d;
+             }
+@@ -303,9 +312,6 @@ void il_state_eval(const GPU_DPLayout &ly, int v, int64_t j, int cur, int dn, in
+             }
+ 
+ #ifdef IL_ZERO_EMISSION_SCAN
+-            /* Preserve the legacy shared-product rounding. Without
+-             * explicit operations, ptxas may contract the zero-CE
+-             * variant differently even when its runtime guard is off. */
+             float self_term = __fmul_rn((float)d_off, tsc_self);
+             float h = active ? __fsub_rn(__fsub_rn(gamma, ce), self_term) : GPU_IMPOSSIBLE;
+ #else
+@@ -322,9 +328,9 @@ void il_state_eval(const GPU_DPLayout &ly, int v, int64_t j, int cur, int dn, in
+                 float val = ce + (float)d_off * tsc_self + pls;
+ #endif
+                 alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
+-                if (root_row && d >= dmin0 && d <= dmax0) atomic_max_float(&root_row[d], val + beginsc_v);
++                if (root_base && d >= dmin0 && d <= dmax0) atomic_max_float(&root_base[d - dmin0], val + beginsc_v);
+             }
+-            __syncthreads();  /* race fix — see tile-loop head above */
++            __syncthreads();
+ 
+             int last_active_local = nthreads - 1;
+             int remaining = n_d - tile_start;
+@@ -337,6 +343,109 @@ void il_state_eval(const GPU_DPLayout &ly, int v, int64_t j, int cur, int dn, in
+         }
+     }
+ }
++
++/* Warp-private IL state evaluation: zero __syncthreads(), pure warp shuffle,
++ * hoisted child metadata in per-warp SMEM (zero per-d global metadata loads).
++ * All 32 lanes of the calling warp must participate uniformly. */
++template <bool MAXPLUS, int LY>
++__device__ __forceinline__
++void il_state_eval_warp(const GPU_DPLayout &ly, int v, int j, int cur, int dn, int dx, int first, int cn,
++                        const float *tsc_v, float endsc_v, float cm_el_selfsc,
++                        const float *__restrict__ d_oesc, int oesc_off, const uint8_t *dsq,
++                        float *alpha, int M, int W1, int use_il_zero_emissions,
++                        float *root_base, float beginsc_v, int dmin0, int dmax0,
++                        int *w_yoff, int *w_ylo, int *w_yhi, float *w_tv)
++{
++    int n_d = dx - dn + 1;
++    if (n_d <= 0) return;
++    int lane = threadIdx.x & 31;
++    int yoff_self = (v >= first && v < first + cn) ? (v - first) : -1;
++    __syncwarp();
++    if (lane < cn) {
++        int yc = first + lane;
++        w_tv[lane] = __ldg(&tsc_v[lane]);
++        if (LY) {
++            int lo = __ldg(&ly.a_lo[yc]);
++            w_ylo[lane]  = lo;
++            w_yhi[lane]  = __ldg(&ly.a_hi[yc]);
++            w_yoff[lane] = __ldg(&ly.a_off[yc]) - lo;
++        }
++    }
++    __syncwarp();
++    float tsc_self = (yoff_self >= 0) ? w_tv[yoff_self] : GPU_IMPOSSIBLE;
++    bool has_self = (yoff_self >= 0) && GPU_NOT_IMPOSSIBLE(tsc_self);
++    float *alpha_cur_row = LY ? (alpha + (int64_t)cur * ly.a_width) : NULL;
++    float *alpha_v_adj   = LY ? (alpha_cur_row + (__ldg(&ly.a_off[v]) - __ldg(&ly.a_lo[v]))) : NULL;
++
++    if (!has_self) {
++        for (int d_off = lane; d_off < n_d; d_off += 32) {
++            int d = dn + d_off;
++            int dp_y = d - 1;
++            float sc = calc_init_sc(endsc_v, cm_el_selfsc, dp_y);
++            for (int yoff = 0; yoff < cn; yoff++) {
++                float cy;
++                if (LY) cy = (dp_y < w_ylo[yoff] || dp_y > w_yhi[yoff]) ? GPU_IMPOSSIBLE : alpha_cur_row[w_yoff[yoff] + dp_y];
++                else    cy = a_load<LY>(alpha, ly, M, W1, cur, first + yoff, dp_y);
++                sc = dp_combine<MAXPLUS>(sc, cy + w_tv[yoff]);
++            }
++            int i = j - d + 1;
++            float esc_d = (!use_il_zero_emissions && oesc_off >= 0) ? __ldg(&d_oesc[oesc_off + dsq[i]]) : 0.0f;
++            float val = sc + esc_d;
++            if (LY) alpha_v_adj[d] = val;
++            else    alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
++            if (root_base && d >= dmin0 && d <= dmax0) atomic_max_float(&root_base[d - dmin0], val + beginsc_v);
++        }
++        return;
++    }
++
++    float carry_ce = 0.0f;
++    float carry_pls = GPU_IMPOSSIBLE;
++    for (int tile_start = 0; tile_start < n_d; tile_start += 32) {
++        int d_off = tile_start + lane;
++        int d = dn + d_off;
++        bool active = (d_off < n_d);
++        float gamma = GPU_IMPOSSIBLE;
++        float esc_d = 0.0f;
++        if (active) {
++            int dp_y = d - 1;
++            float sc = calc_init_sc(endsc_v, cm_el_selfsc, dp_y);
++            for (int yoff = 0; yoff < cn; yoff++) {
++                if (yoff == yoff_self) continue;
++                float cy;
++                if (LY) cy = (dp_y < w_ylo[yoff] || dp_y > w_yhi[yoff]) ? GPU_IMPOSSIBLE : alpha_cur_row[w_yoff[yoff] + dp_y];
++                else    cy = a_load<LY>(alpha, ly, M, W1, cur, first + yoff, dp_y);
++                sc = dp_combine<MAXPLUS>(sc, cy + w_tv[yoff]);
++            }
++            int i = j - d + 1;
++            esc_d = (!use_il_zero_emissions && oesc_off >= 0) ? __ldg(&d_oesc[oesc_off + dsq[i]]) : 0.0f;
++            gamma = sc + esc_d;
++        }
++        float ce = 0.0f;
++        if (!use_il_zero_emissions) {
++            ce = warp_inclusive_sum_scan(active ? esc_d : 0.0f) + carry_ce;
++        }
++#ifdef IL_ZERO_EMISSION_SCAN
++        float self_term = __fmul_rn((float)d_off, tsc_self);
++        float h = active ? __fsub_rn(__fsub_rn(gamma, ce), self_term) : GPU_IMPOSSIBLE;
++#else
++        float h = active ? (gamma - ce - (float)d_off * tsc_self) : GPU_IMPOSSIBLE;
++#endif
++        float pls = dp_combine<MAXPLUS>(warp_inclusive_combine_scan<MAXPLUS>(h), carry_pls);
++        if (active) {
++#ifdef IL_ZERO_EMISSION_SCAN
++            float val = __fadd_rn(__fadd_rn(ce, self_term), pls);
++#else
++            float val = ce + (float)d_off * tsc_self + pls;
++#endif
++            if (LY) alpha_v_adj[d] = val;
++            else    alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
++            if (root_base && d >= dmin0 && d <= dmax0) atomic_max_float(&root_base[d - dmin0], val + beginsc_v);
++        }
++        int last_lane = (n_d - tile_start < 32) ? (n_d - tile_start - 1) : 31;
++        if (!use_il_zero_emissions) carry_ce = __shfl_sync(0xFFFFFFFFu, ce, last_lane);
++        carry_pls = __shfl_sync(0xFFFFFFFFu, pls, last_lane);
++    }
++}
+ #endif /* IL_PARALLEL_SCAN */
+ 
+ #ifdef BIF_WARP_REDUCE
+@@ -401,14 +510,12 @@ float null3_correction(const float *hi, const float *lo, int d, GPU_Null3 n3) {
+ 
+ /* ────────────── Main Inside Scan Kernel ────────────── */
+ 
+-/* Optional occupancy cap: INSIDE_MIN_BLOCKS_256=k asks ptxas to fit k resident
+- * 256-thread blocks per SM (i.e. 2k of the default 128-thread blocks), which
+- * bounds registers per thread. Unset keeps the compiler's choice. */
+-#ifdef INSIDE_MIN_BLOCKS_256
+-#define INSIDE_LAUNCH_BOUNDS __launch_bounds__(256, INSIDE_MIN_BLOCKS_256)
+-#else
+-#define INSIDE_LAUNCH_BOUNDS
+-#endif
++/* Zero-spill launch bounds: 128 threads x 4 blocks/SM (up to 128 regs/thread)
++ * and 512 threads x 1 block/SM (up to 128 regs/thread) so ptxas never spills
++ * inside the inner DP loops. */
++#define INSIDE_LAUNCH_BOUNDS_HIOCC __launch_bounds__(128, 4)
++#define INSIDE_LAUNCH_BOUNDS_WIDE  __launch_bounds__(512, 1)
++#define INSIDE_LAUNCH_BOUNDS       __launch_bounds__(256, 2)
+ 
+ template <bool MAXPLUS, int LY>
+ __device__ __forceinline__ void
+@@ -431,7 +538,7 @@ dp_scan_body(
+     const float   *__restrict__ d_oesc,
+     const int     *__restrict__ d_oesc_offset,
+     const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
++    const float   *__restrict__ d_endsc,
+     const int     *__restrict__ d_begl_map,
+     const int     *__restrict__ d_dmin1,
+     const int     *__restrict__ d_dmax1,
+@@ -441,54 +548,51 @@ dp_scan_body(
+     const int64_t *__restrict__ d_win_i0,
+     const int64_t *__restrict__ d_win_j0,
+     int         n_windows,
+-    /* Workspace (pre-allocated per window) */
++    /* Workspace (pre-allocated per slot) */
+     float       *d_alpha,
+     float       *d_alpha_begl,
+     /* Output */
+     float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+     float       *d_bestsc_j,
+     int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+     float       *d_alpha0_jd,
+     int          alpha0_dstride,
+     int          use_il_zero_emissions,
+     int          begl_packed_width,
+     const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+     GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+     float        dmin_cut,
+     int         *d_dmin_j,
+     GPU_Null3    n3,
+-    GPU_DPLayout ly
++    GPU_DPLayout ly,
++    int         *d_next_win,
++    unsigned long long *d_prof
+ )
+ {
+ #ifndef IL_ZERO_EMISSION_SCAN
+     use_il_zero_emissions = 0;
+ #endif
+-    int win = blockIdx.x;
+-    if (win >= n_windows) return;
+-
++    int slot = blockIdx.x;
+     int tid = threadIdx.x;
+     int nthreads = blockDim.x;
++    if (!d_next_win && slot >= n_windows) return;
+ 
+ #ifdef IL_PARALLEL_SCAN
+-    /* Scratch for block-wide prefix scans used in parallel IL_st path.
+-     * Sized for blockDim.x up to 256 (8 warps). Trivial bytes. */
+-    __shared__ float il_scan_tails_sum[8];
+-    __shared__ float il_scan_tails_lsum[8];
++    /* Scratch for block-wide prefix scans (up to 1024 threads = 32 warps). */
++    __shared__ float il_scan_tails_sum[32];
++    __shared__ float il_scan_tails_lsum[32];
+     __shared__ float il_carry_ce;
+     __shared__ float il_carry_pls;
+ #endif
++    extern __shared__ float s_dyn[];
++    float *s_right = s_dyn;
++    float *s_root  = (cm_has_local_begins && cm_W + 1 <= 4096) ? (s_dyn + sched.max_bif_y_len) : NULL;
++    __shared__ int   s_yoff[16][GPU_MAXCONNECT];
++    __shared__ int   s_ylo[16][GPU_MAXCONNECT];
++    __shared__ int   s_yhi[16][GPU_MAXCONNECT];
++    __shared__ float s_tv[16][GPU_MAXCONNECT];
++    __shared__ int   s_win;
++    __shared__ int   s_dmin;
+ 
+     int M  = cm_M;
+     int Kp = cm_abc_Kp;
+@@ -498,151 +602,397 @@ dp_scan_body(
+     int64_t alpha_win_stride      = LY ? (int64_t)2 * ly.a_width : (int64_t)2 * M * W1_max;
+     int64_t alpha_begl_win_stride = LY ? (int64_t)ly.begl_floats
+                                       : (int64_t)W1_max * (begl_packed_width > 0 ? begl_packed_width : cm_n_begl * W1_max);
+-    float *alpha      = d_alpha      + (int64_t)win * alpha_win_stride;
+-    float *alpha_begl = d_alpha_begl + (int64_t)win * alpha_begl_win_stride;
+-
+-    int64_t i0 = d_win_i0[win];
+-    int64_t j0 = d_win_j0[win];
+-    int64_t L  = j0 - i0 + 1;
+-    int W  = (W_max > (int)L) ? (int)L : W_max;
+-
++    float *alpha      = d_alpha      + (int64_t)slot * alpha_win_stride;
++    float *alpha_begl = d_alpha_begl + (int64_t)slot * alpha_begl_win_stride;
++    float *n3_act     = n3.enabled ? n3.act + (int64_t)slot * W1_max * 4 : NULL;
+     const int W1 = W1_max;
+-    const uint8_t *dsq = d_dsq_batch + d_dsq_offset[win];
+ 
+-    /* Initialize alpha and alpha_begl to IMPOSSIBLE */
+-    for (int64_t i = tid; i < alpha_win_stride; i += nthreads)
+-        alpha[i] = GPU_IMPOSSIBLE;
+-    for (int64_t i = tid; i < alpha_begl_win_stride; i += nthreads)
+-        alpha_begl[i] = GPU_IMPOSSIBLE;
+-    __syncthreads();
++#ifdef GPU_CLOCK_PROF_BUILD
++    unsigned long long p_init = 0, p_simple = 0, p_il = 0, p_bif = 0, p_root = 0;
++#else
++    (void)d_prof;
++#endif
+ 
+-    /* E_st base case */
+-    for (int v = tid; v < M; v += nthreads) {
+-        if (d_sttype[v] == GPU_E_st) {
+-            alpha[a_idx<LY>(ly, M, W1_max, 0, v, 0)] = 0.0f;
+-            alpha[a_idx<LY>(ly, M, W1_max, 1, v, 0)] = 0.0f;
++    for (;;) {
++        int win;
++        if (d_next_win) {
++            if (tid == 0) s_win = atomicAdd(d_next_win, 1);
++            __syncthreads();
++            win = s_win;
++            if (win >= n_windows) break;
++        } else {
++            win = slot;
+         }
+-    }
+-    __syncthreads();
+ 
+-    __shared__ int s_dmin;
+-    if (tid == 0) s_dmin = 0x7fffffff;
+-    float *n3_act = n3.enabled ? n3.act + (int64_t)win * W1_max * 4 : NULL;
+-    if (n3_act && tid < 4) n3_act[tid] = 0.0f;        /* composition before i0 */
+-    __syncthreads();
++#ifdef GPU_CLOCK_PROF_BUILD
++        unsigned long long c0 = (d_prof && tid == 0) ? clock64() : 0ULL;
++#endif
++        int i0 = (int)d_win_i0[win];
++        int j0 = (int)d_win_j0[win];
++        int L  = j0 - i0 + 1;
++        const uint8_t *dsq = d_dsq_batch + d_dsq_offset[win];
++
++        /* Initialize alpha and alpha_begl to IMPOSSIBLE */
++        for (int64_t i = tid; i < alpha_win_stride; i += nthreads)
++            alpha[i] = GPU_IMPOSSIBLE;
++        if (LY && i0 == 1 && (L + 1) < W1_max) {
++            int L1 = L + 1;
++            for (int b = 0; b < cm_n_begl; b++) {
++                int r_use = gpu_imin_ins(ly.b_ring[b], L1);
++                int64_t cnt = (int64_t)r_use * d_begl_width[b];
++                float *dst = alpha_begl + ly.b_base[b];
++                for (int64_t idx = tid; idx < cnt; idx += nthreads)
++                    dst[idx] = GPU_IMPOSSIBLE;
++            }
++        } else {
++            for (int64_t i = tid; i < alpha_begl_win_stride; i += nthreads)
++                alpha_begl[i] = GPU_IMPOSSIBLE;
++        }
++        __syncthreads();
+ 
+-    float vsc_root = GPU_IMPOSSIBLE;
+-
+-    for (int64_t j = i0; j <= j0; j++) {
+-        int cur  = (int)(j % 2);
+-        int prv  = (int)((j - 1) % 2);
+-        int jp_g = (int)(j - i0 + 1);
+-        if (n3_act && tid == 0) {
+-            /* Prefix composition ring (Infernal's act[]); read only in the root
+-             * section below, after the state loop's barriers. */
+-            float w[4];
+-            easel_count_rna(dsq[j], w);
+-            const float *prev = n3_act + ((jp_g - 1) % W1_max) * 4;
+-            float *curc = n3_act + (jp_g % W1_max) * 4;
+-            for (int a = 0; a < 4; a++) curc[a] = prev[a] + w[a];
++        /* E_st base case */
++        for (int v = tid; v < M; v += nthreads) {
++            if (d_sttype[v] == GPU_E_st) {
++                alpha[a_idx<LY>(ly, M, W1_max, 0, v, 0)] = 0.0f;
++                alpha[a_idx<LY>(ly, M, W1_max, 1, v, 0)] = 0.0f;
++            }
+         }
++        if (tid == 0) s_dmin = 0x7fffffff;
++        if (n3_act && tid < 4) n3_act[tid] = 0.0f;        /* composition before i0 */
++        __syncthreads();
++#ifdef GPU_CLOCK_PROF_BUILD
++        if (d_prof && tid == 0) p_init += clock64() - c0;
++#endif
++
++        float vsc_root = GPU_IMPOSSIBLE;
++
++        for (int j = i0; j <= j0; j++) {
++            int cur  = j & 1;
++            int prv  = cur ^ 1;
++            int jp_g = j - i0 + 1;
++            if (n3_act && tid == 0) {
++                float w[4];
++                easel_count_rna(dsq[j], w);
++                const float *prev = n3_act + ((uint32_t)(jp_g - 1) % (uint32_t)W1_max) * 4;
++                float *curc = n3_act + ((uint32_t)jp_g % (uint32_t)W1_max) * 4;
++                for (int a = 0; a < 4; a++) curc[a] = prev[a] + w[a];
++            }
+ #ifdef BIF_RING_INDEX
+-        /* Valid QDB k is in [0,W], so (j-k) mod (W+1) needs at most
+-         * one wrap after subtracting k from the precomputed j slot. */
+-        int j_begl_slot = (int)(j % W1);
++            int j_begl_slot = (int)((uint32_t)j % (uint32_t)W1);
++            (void)j_begl_slot;
+ #endif
+ 
+ #ifdef ROOT_STATE_FUSED
+-        if (cm_has_local_begins) {
+-            for (int d = d_dmin1[0] + tid; d <= gpu_imin_ins(d_dmax1[0], jp_g); d += nthreads)
+-                alpha[a_idx<LY>(ly, M, W1, cur, 0, d)] = GPU_IMPOSSIBLE;
+-            __syncthreads();
+-        }
++            if (cm_has_local_begins) {
++                int dn0_r = d_dmin1[0];
++                int dx0_r = gpu_imin_ins(d_dmax1[0], jp_g);
++                if (s_root) {
++                    for (int d = dn0_r + tid; d <= dx0_r; d += nthreads)
++                        s_root[d - dn0_r] = GPU_IMPOSSIBLE;
++                } else {
++                    for (int d = dn0_r + tid; d <= dx0_r; d += nthreads)
++                        alpha[a_idx<LY>(ly, M, W1, cur, 0, d)] = GPU_IMPOSSIBLE;
++                }
++                __syncthreads();
++            }
+ #endif
+ #ifdef STATE_LEVEL_SCHED
+-        if (LY == 0 && sched.n_levels > 0) {
+-            /* Dependency-level schedule: all states in one level are mutually
+-             * independent for this j, so their (state,d) cells form one flat
+-             * parallel loop with a single barrier per level. Per-cell
+-             * arithmetic and child order are those of the legacy loop. */
+-            float *root_row = alpha + a_idx<LY>(ly, M, W1, cur, 0, 0);
+-            int dmin0 = d_dmin1[0], dmax0 = d_dmax1[0];
+-            for (int l = 0; l < sched.n_levels; l++) {
+-                int s0 = sched.lvl_simple_begin[l], s1 = sched.lvl_simple_begin[l + 1];
+-                int it1 = sched.simple_item_start[s1];
+-                int k = s0;
+-                for (int it = sched.simple_item_start[s0] + tid; it < it1; it += nthreads) {
+-                    while (sched.simple_item_start[k + 1] <= it) k++;
+-                    int v = sched.simple_state[k];
+-                    int d = d_dmin1[v] + (it - sched.simple_item_start[k]);
+-                    if (d > jp_g) continue;
+-                    int st    = d_sttype[v];
+-                    int first = d_cfirst[v];
+-                    int cn    = d_cnum[v];
+-                    int jp_y  = (d_sdr[v] > 0) ? prv : cur;
+-                    float val;
+-                    if (st == GPU_B_st) {
+-                        int w = first, y = cn;
+-                        int begl_w = d_begl_map[w];
+-                        int kmin = gpu_imax_ins(d_dmin1[y], d - d_dmax1[w]);
+-                        int kmax = gpu_imin_ins(d_dmax1[y], d - d_dmin1[w]);
+-                        float sc = d_init_sc[v * W1 + d];
+-                        for (int kk = kmin; kk <= kmax; kk++) {
+-#ifdef BIF_RING_INDEX
+-                            int jp_wk = (LY ? begl_slot<LY>(ly, begl_w, j, W1) : j_begl_slot) - kk;
+-#else
+-                            int jp_wk = (int)((j - kk) % W1);
++            {
++                int dmin0 = d_dmin1[0], dmax0 = d_dmax1[0];
++                float *root_base = s_root ? s_root
++                    : (LY ? (alpha + (int64_t)cur * ly.a_width + ly.a_off[0])
++                          : (alpha + alpha_idx_ins(M, W1, cur, 0, dmin0)));
++                int lane = tid & 31;
++                int warp_id = tid >> 5;
++                int n_warps = nthreads >> 5;
++                int dsq_j_val = dsq[j];
++                float *alpha_cur_row = LY ? (alpha + (int64_t)cur * ly.a_width) : NULL;
++                const float *alpha_prv_row = LY ? (alpha + (int64_t)prv * ly.a_width) : NULL;
++                int   *w_yoff = s_yoff[warp_id];
++                int   *w_ylo  = s_ylo[warp_id];
++                int   *w_yhi  = s_yhi[warp_id];
++                float *w_tv   = s_tv[warp_id];
++
++                for (int l = 0; l < sched.n_levels; l++) {
++                    if (jp_g < sched.lvl_min_d[l]) continue;
++#ifdef GPU_CLOCK_PROF_BUILD
++                    unsigned long long ct0 = (d_prof && tid == 0) ? clock64() : 0ULL;
+ #endif
+-                            if (jp_wk < 0) jp_wk += begl_ring<LY>(ly, begl_w, W1);
+-                            float left  = b_load<LY>(alpha_begl, ly, cm_n_begl, W1, jp_wk, begl_w, d - kk, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width);
+-                            float right = alpha[a_idx<LY>(ly, M, W1, jp_y, y, kk)];
+-                            sc = dp_combine<MAXPLUS>(sc, left + right);
+-                        }
+-                        val = sc;
+-                        alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
+-                    } else {
+-                        int sd_v = d_sd[v];
++
++                    /* 1. Warp-task non-IL, non-B simple states: hoisted metadata in per-warp SMEM + 32-bit indexing */
++                    int t0 = sched.lvl_task_begin[l], t1 = sched.lvl_task_begin[l + 1];
++                    for (int tk = t0 + warp_id; tk < t1; tk += n_warps) {
++                        GPU_SimpleTask task = sched.simple_tasks[tk];
++                        int d_lo = (int)task.d_lo;
++                        if (d_lo > jp_g) continue;
++                        int d_hi = gpu_imin_ins((int)task.d_hi, jp_g);
++                        int v = task.v;
++                        int first = __ldg(&d_cfirst[v]);
++                        int cn    = __ldg(&d_cnum[v]);
++                        int sd_v  = __ldg(&d_sd[v]);
++                        int sdr_v = __ldg(&d_sdr[v]);
++                        int jp_y  = (sdr_v > 0) ? prv : cur;
++                        float endsc_v = __ldg(&d_endsc[v]);
+                         const float *tsc_v = d_tsc + v * GPU_MAXCONNECT;
+-                        float sc = d_init_sc[v * W1 + d - sd_v];
+-                        for (int yoff = 0; yoff < cn; yoff++)
+-                            sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, jp_y, first + yoff, d - sd_v) + tsc_v[yoff]);
+-                        if (d_stid[v] == GPU_BEGL_S) {
+-                            val = sc;
+-                            alpha_begl[b_idx<LY>(ly, cm_n_begl, W1, begl_slot<LY>(ly, d_begl_map[v], j, W1), d_begl_map[v], d, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width)] = val;
++                        int8_t sid_v = __ldg(&d_stid[v]);
++                        int em = __ldg(&d_emitmode[v]);
++                        int off = __ldg(&d_oesc_offset[v]);
++                        float beginsc_v = cm_has_local_begins ? __ldg(&d_beginsc[v]) : GPU_IMPOSSIBLE;
++                        bool fold_root = cm_has_local_begins && GPU_NOT_IMPOSSIBLE(beginsc_v);
++
++                        __syncwarp();
++                        if (lane < cn) {
++                            int yc = first + lane;
++                            w_tv[lane] = __ldg(&tsc_v[lane]);
++                            if (LY) {
++                                int lo = __ldg(&ly.a_lo[yc]);
++                                w_ylo[lane]  = lo;
++                                w_yhi[lane]  = __ldg(&ly.a_hi[yc]);
++                                w_yoff[lane] = __ldg(&ly.a_off[yc]) - lo;
++                            }
++                        }
++                        __syncwarp();
++                        const float *ay_row = LY ? ((sdr_v > 0) ? alpha_prv_row : alpha_cur_row) : NULL;
++
++                        if (sid_v == GPU_BEGL_S) {
++                            int bv = __ldg(&d_begl_map[v]);
++                            int slot_v = (int)((uint32_t)j % (uint32_t)begl_ring<LY>(ly, bv, W1));
++                            float *begl_v_adj = LY
++                                ? (alpha_begl + __ldg(&ly.b_base[bv]) + (int64_t)slot_v * __ldg(&d_begl_width[bv]) - __ldg(&d_begl_lo[bv]))
++                                : NULL;
++                            for (int d = d_lo + lane; d <= d_hi; d += 32) {
++                                int dp = d - sd_v;
++                                float sc = calc_init_sc(endsc_v, cm_el_selfsc, dp);
++                                for (int yoff = 0; yoff < cn; yoff++) {
++                                    float cy;
++                                    if (LY) {
++                                        if (dp < w_ylo[yoff] || dp > w_yhi[yoff]) cy = GPU_IMPOSSIBLE;
++                                        else cy = ay_row[w_yoff[yoff] + dp];
++                                    } else {
++                                        cy = a_load<LY>(alpha, ly, M, W1, jp_y, first + yoff, dp);
++                                    }
++                                    sc = dp_combine<MAXPLUS>(sc, cy + w_tv[yoff]);
++                                }
++                                if (LY) begl_v_adj[d] = sc;
++                                else    alpha_begl[b_idx<LY>(ly, cm_n_begl, W1, slot_v, bv, d, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width)] = sc;
++                                if (fold_root && d >= dmin0 && d <= dmax0)
++                                    atomic_max_float(&root_base[d - dmin0], sc + beginsc_v);
++                            }
+                         } else {
+-                            int em  = d_emitmode[v];
+-                            int off = d_oesc_offset[v];
+-                            float esc = 0.0f;
+-                            if (em == GPU_EMITLEFT) {
+-                                esc = (off >= 0) ? d_oesc[off + dsq[j - d + 1]] : 0.0f;
+-                            } else if (em == GPU_EMITRIGHT) {
+-                                esc = (off >= 0) ? d_oesc[off + dsq[j]] : GPU_IMPOSSIBLE;
+-                            } else if (em == GPU_EMITPAIR) {
+-                                esc = (off >= 0) ? d_oesc[off + dsq[j - d + 1] * Kp + dsq[j]] : 0.0f;
++                            float *alpha_v_adj = LY ? (alpha_cur_row + (__ldg(&ly.a_off[v]) - __ldg(&ly.a_lo[v]))) : NULL;
++                            float esc_const = (em == GPU_EMITRIGHT) ? ((off >= 0) ? __ldg(&d_oesc[off + dsq_j_val]) : GPU_IMPOSSIBLE) : 0.0f;
++                            int pair_base = (em == GPU_EMITPAIR && off >= 0) ? (off + dsq_j_val) : -1;
++                            for (int d = d_lo + lane; d <= d_hi; d += 32) {
++                                int dp = d - sd_v;
++                                float sc = calc_init_sc(endsc_v, cm_el_selfsc, dp);
++                                for (int yoff = 0; yoff < cn; yoff++) {
++                                    float cy;
++                                    if (LY) {
++                                        if (dp < w_ylo[yoff] || dp > w_yhi[yoff]) cy = GPU_IMPOSSIBLE;
++                                        else cy = ay_row[w_yoff[yoff] + dp];
++                                    } else {
++                                        cy = a_load<LY>(alpha, ly, M, W1, jp_y, first + yoff, dp);
++                                    }
++                                    sc = dp_combine<MAXPLUS>(sc, cy + w_tv[yoff]);
++                                }
++                                float esc = esc_const;
++                                if (em == GPU_EMITLEFT) {
++                                    esc = (off >= 0) ? __ldg(&d_oesc[off + dsq[j - d + 1]]) : 0.0f;
++                                } else if (em == GPU_EMITPAIR) {
++                                    esc = (pair_base >= 0) ? __ldg(&d_oesc[pair_base + dsq[j - d + 1] * Kp]) : 0.0f;
++                                }
++                                float val = sc + esc;
++                                if (LY) alpha_v_adj[d] = val;
++                                else    alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
++                                if (fold_root && d >= dmin0 && d <= dmax0)
++                                    atomic_max_float(&root_base[d - dmin0], val + beginsc_v);
+                             }
+-                            val = sc + esc;
+-                            alpha[a_idx<LY>(ly, M, W1, cur, v, d)] = val;
+                         }
+                     }
+-                    if (cm_has_local_begins && d >= dmin0 && d <= dmax0) {
++#ifdef GPU_CLOCK_PROF_BUILD
++                    unsigned long long ct1 = (d_prof && tid == 0) ? clock64() : 0ULL;
++                    if (d_prof && tid == 0) p_simple += ct1 - ct0;
++#endif
++
++                    /* 2. IL states: warp-private prefix scan (zero barriers!) */
++                    int il0 = sched.lvl_il_begin[l], il1 = sched.lvl_il_begin[l + 1];
++                    int n_il = il1 - il0;
++                    if (n_il == 1) {
++                        int v = sched.il_state[il0];
++                        int dn_il = d_dmin1[v], dx_il = gpu_imin_ins(d_dmax1[v], jp_g);
+                         float begin = d_beginsc[v];
+-                        if (GPU_NOT_IMPOSSIBLE(begin)) atomic_max_float(&root_row[d], val + begin);
++                        bool fold = cm_has_local_begins && GPU_NOT_IMPOSSIBLE(begin);
++                        if (dx_il - dn_il + 1 > 256) {
++                            il_state_eval<MAXPLUS, LY>(ly, v, j, cur, dn_il, dx_il,
++                                          d_cfirst[v], d_cnum[v], d_tsc + v * GPU_MAXCONNECT, d_endsc[v], cm_el_selfsc,
++                                          d_oesc, d_oesc_offset[v], dsq, alpha, M, W1, use_il_zero_emissions,
++                                          il_scan_tails_sum, il_scan_tails_lsum, &il_carry_ce, &il_carry_pls,
++                                          fold ? root_base : NULL, begin, dmin0, dmax0);
++                        } else if (warp_id == 0) {
++                            il_state_eval_warp<MAXPLUS, LY>(ly, v, j, cur, dn_il, dx_il,
++                                          d_cfirst[v], d_cnum[v], d_tsc + v * GPU_MAXCONNECT, d_endsc[v], cm_el_selfsc,
++                                          d_oesc, d_oesc_offset[v], dsq, alpha, M, W1, use_il_zero_emissions,
++                                          fold ? root_base : NULL, begin, dmin0, dmax0,
++                                          w_yoff, w_ylo, w_yhi, w_tv);
++                        }
++                    } else if (n_il > 1) {
++                        for (int q = il0 + warp_id; q < il1; q += n_warps) {
++                            int v = sched.il_state[q];
++                            float begin = d_beginsc[v];
++                            bool fold = cm_has_local_begins && GPU_NOT_IMPOSSIBLE(begin);
++                            il_state_eval_warp<MAXPLUS, LY>(ly, v, j, cur, d_dmin1[v], gpu_imin_ins(d_dmax1[v], jp_g),
++                                          d_cfirst[v], d_cnum[v], d_tsc + v * GPU_MAXCONNECT, d_endsc[v], cm_el_selfsc,
++                                          d_oesc, d_oesc_offset[v], dsq, alpha, M, W1, use_il_zero_emissions,
++                                          fold ? root_base : NULL, begin, dmin0, dmax0,
++                                          w_yoff, w_ylo, w_yhi, w_tv);
++                        }
+                     }
++#ifdef GPU_CLOCK_PROF_BUILD
++                    unsigned long long ct2 = (d_prof && tid == 0) ? clock64() : 0ULL;
++                    if (d_prof && tid == 0) p_il += ct2 - ct1;
++#endif
++
++                    /* 3. Bifurcation (B_st) states: 2x d-tile reuse (64 d/warp) + dynamic SMEM + 4x k-unroll */
++                    int b0 = sched.lvl_bif_begin[l], b1 = sched.lvl_bif_begin[l + 1];
++                    for (int qb = b0; qb < b1; qb++) {
++                        int v = sched.bif_state[qb];
++                        int dn = d_dmin1[v];
++                        int dx = gpu_imin_ins(d_dmax1[v], jp_g);
++                        if (dn > dx) continue;
++                        int w = d_cfirst[v], y = d_cnum[v];
++                        int begl_w = d_begl_map[w];
++                        int dmin_w = d_dmin1[w], dmax_w = gpu_imin_ins(d_dmax1[w], W_max);
++                        int dmin_y = d_dmin1[y], dmax_y = gpu_imin_ins(d_dmax1[y], jp_g);
++                        int y_len = dmax_y - dmin_y + 1;
++                        bool use_smem = (y_len > 0 && y_len <= sched.max_bif_y_len);
++                        if (use_smem) {
++                            const float *y_src = LY ? (alpha_cur_row + ly.a_off[y] - ly.a_lo[y] + dmin_y) : NULL;
++                            for (int idx = tid; idx < y_len; idx += nthreads)
++                                s_right[idx] = LY ? y_src[idx] : alpha[a_idx<LY>(ly, M, W1, cur, y, dmin_y + idx)];
++                            __syncthreads();
++                        }
++                        int ring_w = begl_ring<LY>(ly, begl_w, W1);
++                        int j_slot_w = (int)((uint32_t)j % (uint32_t)ring_w);
++                        int b_lo = LY ? d_begl_lo[begl_w] : ((begl_packed_width > 0) ? d_begl_lo[begl_w] : 0);
++                        int b_width = LY ? d_begl_width[begl_w] : ((begl_packed_width > 0) ? d_begl_width[begl_w] : W1);
++                        int b_stride = (begl_packed_width > 0) ? begl_packed_width : (cm_n_begl * W1);
++                        int b_off = (begl_packed_width > 0) ? d_begl_offsets[begl_w] : (begl_w * W1);
++                        const float *b_base_ptr = LY ? (alpha_begl + ly.b_base[begl_w]) : alpha_begl;
++                        float *alpha_v_adj = LY ? (alpha_cur_row + ly.a_off[v] - ly.a_lo[v]) : NULL;
++                        float endsc_v = d_endsc[v];
++                        float beginsc_v = cm_has_local_begins ? d_beginsc[v] : GPU_IMPOSSIBLE;
++                        bool fold_root = cm_has_local_begins && GPU_NOT_IMPOSSIBLE(beginsc_v);
++
++                        for (int d_base = dn + warp_id * 64; d_base <= dx; d_base += n_warps * 64) {
++                            int d0 = d_base + lane;
++                            int d1 = d0 + 32;
++                            bool act0 = (d0 <= dx);
++                            bool act1 = (d1 <= dx);
++                            int d_tile_hi = gpu_imin_ins(dx, d_base + 63);
++                            int k_lo = gpu_imax_ins(dmin_y, d_base - dmax_w);
++                            int k_hi = gpu_imin_ins(dmax_y, d_tile_hi - dmin_w);
++                            float a0 = act0 ? calc_init_sc(endsc_v, cm_el_selfsc, d0) : GPU_IMPOSSIBLE;
++                            float a1 = GPU_IMPOSSIBLE, a2 = GPU_IMPOSSIBLE, a3 = GPU_IMPOSSIBLE;
++                            float b0_sc = act1 ? calc_init_sc(endsc_v, cm_el_selfsc, d1) : GPU_IMPOSSIBLE;
++                            float b1_sc = GPU_IMPOSSIBLE, b2_sc = GPU_IMPOSSIBLE, b3_sc = GPU_IMPOSSIBLE;
++
++                            if (dmin_w <= dmax_w && dmin_y <= dmax_y && k_lo <= k_hi) {
++                                int k_in_lo = gpu_imax_ins(k_lo, d_tile_hi - dmax_w);
++                                int k_in_hi = gpu_imin_ins(k_hi, d_base - dmin_w);
++                                int kk = k_lo;
++                                int k_pre_hi = gpu_imin_ins(k_hi, k_in_lo - 1);
++                                for (; kk <= k_pre_hi; kk++) {
++                                    float r = use_smem ? s_right[kk - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk)];
++                                    if (!GPU_NOT_IMPOSSIBLE(r)) continue;
++                                    int jp_wk = j_slot_w - kk; if (jp_wk < 0) jp_wk += ring_w;
++                                    int64_t row_off = LY ? ((int64_t)jp_wk * b_width - b_lo) : ((int64_t)jp_wk * b_stride + b_off - b_lo);
++                                    int dl0 = d0 - kk;
++                                    if (act0 && dl0 >= dmin_w && dl0 <= dmax_w)
++                                        a0 = dp_combine<MAXPLUS>(a0, b_base_ptr[row_off + dl0] + r);
++                                    int dl1 = d1 - kk;
++                                    if (act1 && dl1 >= dmin_w && dl1 <= dmax_w)
++                                        b0_sc = dp_combine<MAXPLUS>(b0_sc, b_base_ptr[row_off + dl1] + r);
++                                }
++                                if (k_in_lo <= k_in_hi) {
++                                    kk = k_in_lo;
++                                    for (; kk + 3 <= k_in_hi; kk += 4) {
++                                        float r0 = use_smem ? s_right[kk     - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk)];
++                                        float r1 = use_smem ? s_right[kk + 1 - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk + 1)];
++                                        float r2 = use_smem ? s_right[kk + 2 - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk + 2)];
++                                        float r3 = use_smem ? s_right[kk + 3 - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk + 3)];
++                                        int jp0 = j_slot_w - kk;       if (jp0 < 0) jp0 += ring_w;
++                                        int jp1 = j_slot_w - (kk + 1); if (jp1 < 0) jp1 += ring_w;
++                                        int jp2 = j_slot_w - (kk + 2); if (jp2 < 0) jp2 += ring_w;
++                                        int jp3 = j_slot_w - (kk + 3); if (jp3 < 0) jp3 += ring_w;
++                                        int dl = d0 - kk - b_lo;
++                                        int64_t ro0 = LY ? ((int64_t)jp0 * b_width + dl)     : ((int64_t)jp0 * b_stride + b_off + dl);
++                                        int64_t ro1 = LY ? ((int64_t)jp1 * b_width + dl - 1) : ((int64_t)jp1 * b_stride + b_off + dl - 1);
++                                        int64_t ro2 = LY ? ((int64_t)jp2 * b_width + dl - 2) : ((int64_t)jp2 * b_stride + b_off + dl - 2);
++                                        int64_t ro3 = LY ? ((int64_t)jp3 * b_width + dl - 3) : ((int64_t)jp3 * b_stride + b_off + dl - 3);
++                                        if (GPU_NOT_IMPOSSIBLE(r0)) {
++                                            if (act0) a0    = dp_combine<MAXPLUS>(a0,    b_base_ptr[ro0]      + r0);
++                                            if (act1) b0_sc = dp_combine<MAXPLUS>(b0_sc, b_base_ptr[ro0 + 32] + r0);
++                                        }
++                                        if (GPU_NOT_IMPOSSIBLE(r1)) {
++                                            if (act0) a1    = dp_combine<MAXPLUS>(a1,    b_base_ptr[ro1]      + r1);
++                                            if (act1) b1_sc = dp_combine<MAXPLUS>(b1_sc, b_base_ptr[ro1 + 32] + r1);
++                                        }
++                                        if (GPU_NOT_IMPOSSIBLE(r2)) {
++                                            if (act0) a2    = dp_combine<MAXPLUS>(a2,    b_base_ptr[ro2]      + r2);
++                                            if (act1) b2_sc = dp_combine<MAXPLUS>(b2_sc, b_base_ptr[ro2 + 32] + r2);
++                                        }
++                                        if (GPU_NOT_IMPOSSIBLE(r3)) {
++                                            if (act0) a3    = dp_combine<MAXPLUS>(a3,    b_base_ptr[ro3]      + r3);
++                                            if (act1) b3_sc = dp_combine<MAXPLUS>(b3_sc, b_base_ptr[ro3 + 32] + r3);
++                                        }
++                                    }
++                                    for (; kk <= k_in_hi; kk++) {
++                                        float r = use_smem ? s_right[kk - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk)];
++                                        if (!GPU_NOT_IMPOSSIBLE(r)) continue;
++                                        int jp_wk = j_slot_w - kk; if (jp_wk < 0) jp_wk += ring_w;
++                                        int dl = d0 - kk - b_lo;
++                                        int64_t ro = LY ? ((int64_t)jp_wk * b_width + dl) : ((int64_t)jp_wk * b_stride + b_off + dl);
++                                        if (act0) a0    = dp_combine<MAXPLUS>(a0,    b_base_ptr[ro]      + r);
++                                        if (act1) b0_sc = dp_combine<MAXPLUS>(b0_sc, b_base_ptr[ro + 32] + r);
++                                    }
++                                }
++                                for (; kk <= k_hi; kk++) {
++                                    float r = use_smem ? s_right[kk - dmin_y] : alpha[a_idx<LY>(ly, M, W1, cur, y, kk)];
++                                    if (!GPU_NOT_IMPOSSIBLE(r)) continue;
++                                    int jp_wk = j_slot_w - kk; if (jp_wk < 0) jp_wk += ring_w;
++                                    int64_t row_off = LY ? ((int64_t)jp_wk * b_width - b_lo) : ((int64_t)jp_wk * b_stride + b_off - b_lo);
++                                    int dl0 = d0 - kk;
++                                    if (act0 && dl0 >= dmin_w && dl0 <= dmax_w)
++                                        a0 = dp_combine<MAXPLUS>(a0, b_base_ptr[row_off + dl0] + r);
++                                    int dl1 = d1 - kk;
++                                    if (act1 && dl1 >= dmin_w && dl1 <= dmax_w)
++                                        b0_sc = dp_combine<MAXPLUS>(b0_sc, b_base_ptr[row_off + dl1] + r);
++                                }
++                            }
++                            if (act0) {
++                                float sc = dp_combine<MAXPLUS>(dp_combine<MAXPLUS>(a0, a1), dp_combine<MAXPLUS>(a2, a3));
++                                if (LY) alpha_v_adj[d0] = sc;
++                                else    alpha[a_idx<LY>(ly, M, W1, cur, v, d0)] = sc;
++                                if (fold_root && d0 >= dmin0 && d0 <= dmax0)
++                                    atomic_max_float(&root_base[d0 - dmin0], sc + beginsc_v);
++                            }
++                            if (act1) {
++                                float sc = dp_combine<MAXPLUS>(dp_combine<MAXPLUS>(b0_sc, b1_sc), dp_combine<MAXPLUS>(b2_sc, b3_sc));
++                                if (LY) alpha_v_adj[d1] = sc;
++                                else    alpha[a_idx<LY>(ly, M, W1, cur, v, d1)] = sc;
++                                if (fold_root && d1 >= dmin0 && d1 <= dmax0)
++                                    atomic_max_float(&root_base[d1 - dmin0], sc + beginsc_v);
++                            }
++                        }
++                        if (use_smem && (qb + 1 < b1)) __syncthreads();
++                    }
++                    __syncthreads();
++#ifdef GPU_CLOCK_PROF_BUILD
++                    if (d_prof && tid == 0) p_bif += clock64() - ct2;
++#endif
+                 }
+-                for (int q = sched.lvl_il_begin[l]; q < sched.lvl_il_begin[l + 1]; q++) {
+-                    int v = sched.il_state[q];
+-                    float begin = d_beginsc[v];
+-                    bool fold = cm_has_local_begins && GPU_NOT_IMPOSSIBLE(begin);
+-                    il_state_eval<MAXPLUS, LY>(ly, v, j, cur, d_dmin1[v], gpu_imin_ins(d_dmax1[v], jp_g),
+-                                  d_cfirst[v], d_cnum[v], d_tsc + v * GPU_MAXCONNECT, d_init_sc, d_oesc,
+-                                  d_oesc_offset[v], dsq, alpha, M, W1, use_il_zero_emissions,
+-                                  il_scan_tails_sum, il_scan_tails_lsum, &il_carry_ce, &il_carry_pls,
+-                                  fold ? root_row : NULL, begin, dmin0, dmax0);
+-                }
+-                __syncthreads();
+             }
+-        } else
+-#endif
++#else
+         for (int v = M - 1; v > 0; v--) {
+             int st = d_sttype[v];
+             if (st == GPU_E_st) continue;
+@@ -687,7 +1037,7 @@ dp_scan_body(
+                 for (int d = dn + warp_id; d <= dx; d += n_warps) {
+                     int kmin = gpu_imax_ins(dmin1_y, d - dmax1_w);
+                     int kmax = gpu_imin_ins(dmax1_y, d - dmin1_w);
+-                    float sc = (lane == 0) ? d_init_sc[v * W1 + d] : GPU_IMPOSSIBLE;
++                    float sc = (lane == 0) ? calc_init_sc(d_endsc[v], cm_el_selfsc, d) : GPU_IMPOSSIBLE;
+                     for (int k = kmin + lane; k <= kmax; k += 32) {
+ #ifdef BIF_RING_INDEX
+                         int jp_wk = (LY ? begl_slot<LY>(ly, begl_w, j, W1) : j_begl_slot) - k;
+@@ -707,7 +1057,7 @@ dp_scan_body(
+                 for (int d = dn + tid; d <= dx; d += nthreads) {
+                     int kmin = gpu_imax_ins(dmin1_y, d - dmax1_w);
+                     int kmax = gpu_imin_ins(dmax1_y, d - dmin1_w);
+-                    float sc = d_init_sc[v * W1 + d];
++                    float sc = calc_init_sc(d_endsc[v], cm_el_selfsc, d);
+                     for (int k = kmin; k <= kmax; k++) {
+ #ifdef BIF_RING_INDEX
+                         int jp_wk = (LY ? begl_slot<LY>(ly, begl_w, j, W1) : j_begl_slot) - k;
+@@ -727,7 +1077,7 @@ dp_scan_body(
+                 int begl_v = d_begl_map[v];
+                 int y = first;
+                 for (int d = dn + tid; d <= dx; d += nthreads) {
+-                    float sc = d_init_sc[v * W1 + d];
++                    float sc = calc_init_sc(d_endsc[v], cm_el_selfsc, d);
+                     for (int yoff = 0; yoff < cn; yoff++) {
+                         sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, jp_y, y + yoff, d - sd_v) + tsc_v[yoff]);
+                     }
+@@ -738,7 +1088,7 @@ dp_scan_body(
+ #ifdef IL_PARALLEL_SCAN
+                 /* IL_st parallel path: prefix-scan reformulation of the
+                  * insert-left self loop; see il_state_eval<MAXPLUS, LY>(ly, ). */
+-                il_state_eval<MAXPLUS, LY>(ly, v, j, cur, dn, dx, first, cn, tsc_v, d_init_sc, d_oesc,
++                il_state_eval<MAXPLUS, LY>(ly, v, j, cur, dn, dx, first, cn, tsc_v, d_endsc[v], cm_el_selfsc, d_oesc,
+                               d_oesc_offset[v], dsq, alpha, M, W1, use_il_zero_emissions,
+                               il_scan_tails_sum, il_scan_tails_lsum, &il_carry_ce, &il_carry_pls,
+                               NULL, 0.0f, 0, -1);
+@@ -748,7 +1098,7 @@ dp_scan_body(
+                     int y = first;
+                     for (int d = dn; d <= dx; d++) {
+                         int dp_y = d - sd_v;
+-                        float sc = d_init_sc[v * W1 + dp_y];
++                        float sc = calc_init_sc(d_endsc[v], cm_el_selfsc, dp_y);
+                         for (int yoff = 0; yoff < cn; yoff++)
+                             sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, jp_y, y + yoff, dp_y) + tsc_v[yoff]);
+                         int i = (int)(j - d + 1);
+@@ -763,7 +1113,7 @@ dp_scan_body(
+                 int y = first;
+                 for (int d = dn + tid; d <= dx; d += nthreads) {
+                     int dp_y = d - sd_v;
+-                    float sc = d_init_sc[v * W1 + dp_y];
++                    float sc = calc_init_sc(d_endsc[v], cm_el_selfsc, dp_y);
+                     for (int yoff = 0; yoff < cn; yoff++)
+                         sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, jp_y, y + yoff, dp_y) + tsc_v[yoff]);
+                     sc += esc_j;
+@@ -774,7 +1124,7 @@ dp_scan_body(
+                 int y = first;
+                 for (int d = dn + tid; d <= dx; d += nthreads) {
+                     int dp_y = d - sd_v;
+-                    float sc = d_init_sc[v * W1 + dp_y];
++                    float sc = calc_init_sc(d_endsc[v], cm_el_selfsc, dp_y);
+                     for (int yoff = 0; yoff < cn; yoff++) {
+                         sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, jp_y, y + yoff, dp_y) + tsc_v[yoff]);
+                     }
+@@ -818,11 +1168,15 @@ dp_scan_body(
+ #endif
+             __syncthreads();
+         } /* end v-loop */
++#endif /* STATE_LEVEL_SCHED */
+ 
+         __syncthreads();
+ 
+         /* ──── Handle ROOT (v=0) and local begins ──── */
+         {
++#ifdef GPU_CLOCK_PROF_BUILD
++            unsigned long long cr0 = (d_prof && tid == 0) ? clock64() : 0ULL;
++#endif
+             const float *tsc_0 = d_tsc;
+             int y0    = d_cfirst[0];
+             int cn0   = d_cnum[0];
+@@ -852,8 +1206,8 @@ dp_scan_body(
+                         for (int yoff = 1; yoff < cn0; yoff++)
+                             sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, cur, y0 + yoff, d) + tsc_0[yoff]);
+                         int64_t root_idx = a_idx<LY>(ly, M, W1, cur, 0, d);
+-                        if (cm_has_local_begins) sc = fmaxf(sc, alpha[root_idx]);
+-                        alpha[root_idx] = sc;
++                        if (cm_has_local_begins) sc = fmaxf(sc, s_root ? s_root[d - dn0] : alpha[root_idx]);
++                        if (d_alpha0_jd != NULL) alpha[root_idx] = sc;
+                         c = sc;
+                         if (n3_act && GPU_NOT_IMPOSSIBLE(sc))
+                             c = sc - null3_correction(n3_act + (jp_g % W1_max) * 4,
+@@ -899,8 +1253,8 @@ dp_scan_body(
+                     sc = dp_combine<MAXPLUS>(sc, a_load<LY>(alpha, ly, M, W1, cur, y0 + yoff, d) + tsc_0[yoff]);
+                 }
+                 int64_t root_idx = a_idx<LY>(ly, M, W1, cur, 0, d);
+-                if (cm_has_local_begins) sc = fmaxf(sc, alpha[root_idx]);
+-                alpha[root_idx] = sc;
++                if (cm_has_local_begins) sc = fmaxf(sc, s_root ? s_root[d - dn0] : alpha[root_idx]);
++                if (d_alpha0_jd != NULL) alpha[root_idx] = sc;
+                 /* Gate score: NULL3-corrected when requested (per-j outputs
+                  * only; alpha stays raw). */
+                 float gate = sc;
+@@ -1049,409 +1403,91 @@ dp_scan_body(
+                 }
+             }
+             __syncthreads();
++#ifdef GPU_CLOCK_PROF_BUILD
++            if (d_prof && tid == 0) p_root += clock64() - cr0;
++#endif
+         }
+ 
+-    } /* end j-loop */
++        } /* end j-loop */
+ 
+-    if (tid == 0) {
+-        d_vsc_root[win] = vsc_root;
++        if (tid == 0) {
++            d_vsc_root[win] = vsc_root;
++        }
++        if (!d_next_win) break;
++        __syncthreads();
++    } /* end persistent window loop */
++
++#ifdef GPU_CLOCK_PROF_BUILD
++    if (d_prof && tid == 0) {
++        atomicAdd(&d_prof[0], p_init);
++        atomicAdd(&d_prof[1], p_simple);
++        atomicAdd(&d_prof[2], p_il);
++        atomicAdd(&d_prof[3], p_bif);
++        atomicAdd(&d_prof[4], p_root);
+     }
++#endif
+ }
+ 
+-__global__ void INSIDE_LAUNCH_BOUNDS
+-inside_scan_kernel(
+-    /* CM (read-only) */
+-    int         cm_M,
+-    int         cm_W,
+-    int         cm_abc_Kp,
+-    float       cm_el_selfsc,
+-    int         cm_has_local_begins,
+-    int         cm_n_begl,
+-    const int8_t  *__restrict__ d_sttype,
+-    const int8_t  *__restrict__ d_stid,
+-    const int     *__restrict__ d_cfirst,
+-    const int     *__restrict__ d_cnum,
+-    const int     *__restrict__ d_emitmode,
+-    const int     *__restrict__ d_sd,
+-    const int     *__restrict__ d_sdr,
+-    const float   *__restrict__ d_tsc,
+-    const float   *__restrict__ d_oesc,
+-    const int     *__restrict__ d_oesc_offset,
+-    const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
+-    const int     *__restrict__ d_begl_map,
+-    const int     *__restrict__ d_dmin1,
+-    const int     *__restrict__ d_dmax1,
+-    /* Batch windows */
+-    const uint8_t *__restrict__ d_dsq_batch,
+-    const int64_t *__restrict__ d_dsq_offset,
+-    const int64_t *__restrict__ d_win_i0,
+-    const int64_t *__restrict__ d_win_j0,
+-    int         n_windows,
+-    /* Workspace (pre-allocated per window) */
+-    float       *d_alpha,
+-    float       *d_alpha_begl,
+-    /* Output */
+-    float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+-    float       *d_bestsc_j,
+-    int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+-    float       *d_alpha0_jd,
+-    int          alpha0_dstride,
+-    int          use_il_zero_emissions,
+-    int          begl_packed_width,
+-    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+-    float        dmin_cut,
+-    int         *d_dmin_j,
+-    GPU_Null3    n3,
+-    GPU_DPLayout ly
+-)
+-{
+-    dp_scan_body<false, 0>(cm_M, cm_W, cm_abc_Kp, cm_el_selfsc, cm_has_local_begins, cm_n_begl, d_sttype, d_stid, d_cfirst, d_cnum, d_emitmode, d_sd, d_sdr, d_tsc, d_oesc, d_oesc_offset, d_beginsc, d_init_sc, d_begl_map, d_dmin1, d_dmax1, d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows, d_alpha, d_alpha_begl, d_vsc_root, d_bestsc_j, perj_stride, d_alpha0_jd, alpha0_dstride, use_il_zero_emissions, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width, sched, dmin_cut, d_dmin_j, n3, ly);
++#define DP_KERNEL_PARAMS \
++    int cm_M, int cm_W, int cm_abc_Kp, float cm_el_selfsc, \
++    int cm_has_local_begins, int cm_n_begl, \
++    const int8_t *__restrict__ d_sttype, const int8_t *__restrict__ d_stid, \
++    const int *__restrict__ d_cfirst, const int *__restrict__ d_cnum, \
++    const int *__restrict__ d_emitmode, const int *__restrict__ d_sd, const int *__restrict__ d_sdr, \
++    const float *__restrict__ d_tsc, const float *__restrict__ d_oesc, const int *__restrict__ d_oesc_offset, \
++    const float *__restrict__ d_beginsc, const float *__restrict__ d_endsc, const int *__restrict__ d_begl_map, \
++    const int *__restrict__ d_dmin1, const int *__restrict__ d_dmax1, \
++    const uint8_t *__restrict__ d_dsq_batch, const int64_t *__restrict__ d_dsq_offset, \
++    const int64_t *__restrict__ d_win_i0, const int64_t *__restrict__ d_win_j0, int n_windows, \
++    float *d_alpha, float *d_alpha_begl, float *d_vsc_root, \
++    float *d_bestsc_j, int perj_stride, float *d_alpha0_jd, int alpha0_dstride, \
++    int use_il_zero_emissions, int begl_packed_width, \
++    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width, \
++    GPU_LevelSched sched, float dmin_cut, int *d_dmin_j, GPU_Null3 n3, GPU_DPLayout ly, \
++    int *d_next_win, unsigned long long *d_prof
++
++#define DP_KERNEL_CALL_ARGS \
++    cm_M, cm_W, cm_abc_Kp, cm_el_selfsc, cm_has_local_begins, cm_n_begl, \
++    d_sttype, d_stid, d_cfirst, d_cnum, d_emitmode, d_sd, d_sdr, \
++    d_tsc, d_oesc, d_oesc_offset, d_beginsc, d_endsc, d_begl_map, d_dmin1, d_dmax1, \
++    d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows, \
++    d_alpha, d_alpha_begl, d_vsc_root, d_bestsc_j, perj_stride, d_alpha0_jd, alpha0_dstride, \
++    use_il_zero_emissions, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width, \
++    sched, dmin_cut, d_dmin_j, n3, ly, d_next_win, d_prof
++
++__global__ void INSIDE_LAUNCH_BOUNDS_HIOCC inside_scan_kernel(DP_KERNEL_PARAMS) {
++    dp_scan_body<false, 0>(DP_KERNEL_CALL_ARGS);
+ }
+-
+-/* CYK (max-plus) scan with the same schedule, storage packing and per-j/
+- * per-(j,d) outputs as the Inside kernel. Infernal's CYK filter uses the
+- * tighter beta1 bands; the caller uploads a device model with those bands. */
+-__global__ void INSIDE_LAUNCH_BOUNDS
+-cyk_fast_scan_kernel(
+-    /* CM (read-only) */
+-    int         cm_M,
+-    int         cm_W,
+-    int         cm_abc_Kp,
+-    float       cm_el_selfsc,
+-    int         cm_has_local_begins,
+-    int         cm_n_begl,
+-    const int8_t  *__restrict__ d_sttype,
+-    const int8_t  *__restrict__ d_stid,
+-    const int     *__restrict__ d_cfirst,
+-    const int     *__restrict__ d_cnum,
+-    const int     *__restrict__ d_emitmode,
+-    const int     *__restrict__ d_sd,
+-    const int     *__restrict__ d_sdr,
+-    const float   *__restrict__ d_tsc,
+-    const float   *__restrict__ d_oesc,
+-    const int     *__restrict__ d_oesc_offset,
+-    const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
+-    const int     *__restrict__ d_begl_map,
+-    const int     *__restrict__ d_dmin1,
+-    const int     *__restrict__ d_dmax1,
+-    /* Batch windows */
+-    const uint8_t *__restrict__ d_dsq_batch,
+-    const int64_t *__restrict__ d_dsq_offset,
+-    const int64_t *__restrict__ d_win_i0,
+-    const int64_t *__restrict__ d_win_j0,
+-    int         n_windows,
+-    /* Workspace (pre-allocated per window) */
+-    float       *d_alpha,
+-    float       *d_alpha_begl,
+-    /* Output */
+-    float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+-    float       *d_bestsc_j,
+-    int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+-    float       *d_alpha0_jd,
+-    int          alpha0_dstride,
+-    int          use_il_zero_emissions,
+-    int          begl_packed_width,
+-    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+-    float        dmin_cut,
+-    int         *d_dmin_j,
+-    GPU_Null3    n3,
+-    GPU_DPLayout ly
+-)
+-{
+-    dp_scan_body<true, 0>(cm_M, cm_W, cm_abc_Kp, cm_el_selfsc, cm_has_local_begins, cm_n_begl, d_sttype, d_stid, d_cfirst, d_cnum, d_emitmode, d_sd, d_sdr, d_tsc, d_oesc, d_oesc_offset, d_beginsc, d_init_sc, d_begl_map, d_dmin1, d_dmax1, d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows, d_alpha, d_alpha_begl, d_vsc_root, d_bestsc_j, perj_stride, d_alpha0_jd, alpha0_dstride, use_il_zero_emissions, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width, sched, dmin_cut, d_dmin_j, n3, ly);
++__global__ void INSIDE_LAUNCH_BOUNDS_HIOCC cyk_fast_scan_kernel(DP_KERNEL_PARAMS) {
++    dp_scan_body<true, 0>(DP_KERNEL_CALL_ARGS);
+ }
+ 
+-
+-/* Fully packed layout instantiations (GPU_DPLayout). Built only with the
+- * production switches; gpu_full_layout_supported() reports availability. */
+ #if defined(IL_PARALLEL_SCAN) && defined(ROOT_STATE_FUSED) && defined(BIF_RING_INDEX) && !defined(BIF_WARP_REDUCE) && !defined(ROOT_D_OWNER)
+ int gpu_full_layout_supported(void) { return 1; }
+-__global__ void INSIDE_LAUNCH_BOUNDS
+-inside_scan_kernel_full(
+-    /* CM (read-only) */
+-    int         cm_M,
+-    int         cm_W,
+-    int         cm_abc_Kp,
+-    float       cm_el_selfsc,
+-    int         cm_has_local_begins,
+-    int         cm_n_begl,
+-    const int8_t  *__restrict__ d_sttype,
+-    const int8_t  *__restrict__ d_stid,
+-    const int     *__restrict__ d_cfirst,
+-    const int     *__restrict__ d_cnum,
+-    const int     *__restrict__ d_emitmode,
+-    const int     *__restrict__ d_sd,
+-    const int     *__restrict__ d_sdr,
+-    const float   *__restrict__ d_tsc,
+-    const float   *__restrict__ d_oesc,
+-    const int     *__restrict__ d_oesc_offset,
+-    const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
+-    const int     *__restrict__ d_begl_map,
+-    const int     *__restrict__ d_dmin1,
+-    const int     *__restrict__ d_dmax1,
+-    /* Batch windows */
+-    const uint8_t *__restrict__ d_dsq_batch,
+-    const int64_t *__restrict__ d_dsq_offset,
+-    const int64_t *__restrict__ d_win_i0,
+-    const int64_t *__restrict__ d_win_j0,
+-    int         n_windows,
+-    /* Workspace (pre-allocated per window) */
+-    float       *d_alpha,
+-    float       *d_alpha_begl,
+-    /* Output */
+-    float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+-    float       *d_bestsc_j,
+-    int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+-    float       *d_alpha0_jd,
+-    int          alpha0_dstride,
+-    int          use_il_zero_emissions,
+-    int          begl_packed_width,
+-    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+-    float        dmin_cut,
+-    int         *d_dmin_j,
+-    GPU_Null3    n3,
+-    GPU_DPLayout ly
+-)
+-{
+-    dp_scan_body<false, 1>(cm_M, cm_W, cm_abc_Kp, cm_el_selfsc, cm_has_local_begins, cm_n_begl, d_sttype, d_stid, d_cfirst, d_cnum, d_emitmode, d_sd, d_sdr, d_tsc, d_oesc, d_oesc_offset, d_beginsc, d_init_sc, d_begl_map, d_dmin1, d_dmax1, d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows, d_alpha, d_alpha_begl, d_vsc_root, d_bestsc_j, perj_stride, d_alpha0_jd, alpha0_dstride, use_il_zero_emissions, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width, sched, dmin_cut, d_dmin_j, n3, ly);
++__global__ void INSIDE_LAUNCH_BOUNDS_HIOCC inside_scan_kernel_full(DP_KERNEL_PARAMS) {
++    dp_scan_body<false, 1>(DP_KERNEL_CALL_ARGS);
+ }
+-
+-__global__ void INSIDE_LAUNCH_BOUNDS
+-cyk_fast_scan_kernel_full(
+-    /* CM (read-only) */
+-    int         cm_M,
+-    int         cm_W,
+-    int         cm_abc_Kp,
+-    float       cm_el_selfsc,
+-    int         cm_has_local_begins,
+-    int         cm_n_begl,
+-    const int8_t  *__restrict__ d_sttype,
+-    const int8_t  *__restrict__ d_stid,
+-    const int     *__restrict__ d_cfirst,
+-    const int     *__restrict__ d_cnum,
+-    const int     *__restrict__ d_emitmode,
+-    const int     *__restrict__ d_sd,
+-    const int     *__restrict__ d_sdr,
+-    const float   *__restrict__ d_tsc,
+-    const float   *__restrict__ d_oesc,
+-    const int     *__restrict__ d_oesc_offset,
+-    const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
+-    const int     *__restrict__ d_begl_map,
+-    const int     *__restrict__ d_dmin1,
+-    const int     *__restrict__ d_dmax1,
+-    /* Batch windows */
+-    const uint8_t *__restrict__ d_dsq_batch,
+-    const int64_t *__restrict__ d_dsq_offset,
+-    const int64_t *__restrict__ d_win_i0,
+-    const int64_t *__restrict__ d_win_j0,
+-    int         n_windows,
+-    /* Workspace (pre-allocated per window) */
+-    float       *d_alpha,
+-    float       *d_alpha_begl,
+-    /* Output */
+-    float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+-    float       *d_bestsc_j,
+-    int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+-    float       *d_alpha0_jd,
+-    int          alpha0_dstride,
+-    int          use_il_zero_emissions,
+-    int          begl_packed_width,
+-    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+-    float        dmin_cut,
+-    int         *d_dmin_j,
+-    GPU_Null3    n3,
+-    GPU_DPLayout ly
+-)
+-{
+-    dp_scan_body<true, 1>(cm_M, cm_W, cm_abc_Kp, cm_el_selfsc, cm_has_local_begins, cm_n_begl, d_sttype, d_stid, d_cfirst, d_cnum, d_emitmode, d_sd, d_sdr, d_tsc, d_oesc, d_oesc_offset, d_beginsc, d_init_sc, d_begl_map, d_dmin1, d_dmax1, d_dsq_batch, d_dsq_offset, d_win_i0, d_win_j0, n_windows, d_alpha, d_alpha_begl, d_vsc_root, d_bestsc_j, perj_stride, d_alpha0_jd, alpha0_dstride, use_il_zero_emissions, begl_packed_width, d_begl_offsets, d_begl_lo, d_begl_width, sched, dmin_cut, d_dmin_j, n3, ly);
++__global__ void INSIDE_LAUNCH_BOUNDS_HIOCC cyk_fast_scan_kernel_full(DP_KERNEL_PARAMS) {
++    dp_scan_body<true, 1>(DP_KERNEL_CALL_ARGS);
+ }
+-
+-#else
+-/* Unsupported switch set: keep the symbols so hosts link; never launched
+- * because gpu_full_layout_supported() returns 0. */
+-int gpu_full_layout_supported(void) { return 0; }
+-__global__ void INSIDE_LAUNCH_BOUNDS
+-inside_scan_kernel_full(
+-    /* CM (read-only) */
+-    int         cm_M,
+-    int         cm_W,
+-    int         cm_abc_Kp,
+-    float       cm_el_selfsc,
+-    int         cm_has_local_begins,
+-    int         cm_n_begl,
+-    const int8_t  *__restrict__ d_sttype,
+-    const int8_t  *__restrict__ d_stid,
+-    const int     *__restrict__ d_cfirst,
+-    const int     *__restrict__ d_cnum,
+-    const int     *__restrict__ d_emitmode,
+-    const int     *__restrict__ d_sd,
+-    const int     *__restrict__ d_sdr,
+-    const float   *__restrict__ d_tsc,
+-    const float   *__restrict__ d_oesc,
+-    const int     *__restrict__ d_oesc_offset,
+-    const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
+-    const int     *__restrict__ d_begl_map,
+-    const int     *__restrict__ d_dmin1,
+-    const int     *__restrict__ d_dmax1,
+-    /* Batch windows */
+-    const uint8_t *__restrict__ d_dsq_batch,
+-    const int64_t *__restrict__ d_dsq_offset,
+-    const int64_t *__restrict__ d_win_i0,
+-    const int64_t *__restrict__ d_win_j0,
+-    int         n_windows,
+-    /* Workspace (pre-allocated per window) */
+-    float       *d_alpha,
+-    float       *d_alpha_begl,
+-    /* Output */
+-    float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+-    float       *d_bestsc_j,
+-    int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+-    float       *d_alpha0_jd,
+-    int          alpha0_dstride,
+-    int          use_il_zero_emissions,
+-    int          begl_packed_width,
+-    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+-    float        dmin_cut,
+-    int         *d_dmin_j,
+-    GPU_Null3    n3,
+-    GPU_DPLayout ly
+-)
+-{
+-    asm("trap;");
++__global__ void INSIDE_LAUNCH_BOUNDS inside_scan_kernel_full_256(DP_KERNEL_PARAMS) {
++    dp_scan_body<false, 1>(DP_KERNEL_CALL_ARGS);
+ }
+-
+-__global__ void INSIDE_LAUNCH_BOUNDS
+-cyk_fast_scan_kernel_full(
+-    /* CM (read-only) */
+-    int         cm_M,
+-    int         cm_W,
+-    int         cm_abc_Kp,
+-    float       cm_el_selfsc,
+-    int         cm_has_local_begins,
+-    int         cm_n_begl,
+-    const int8_t  *__restrict__ d_sttype,
+-    const int8_t  *__restrict__ d_stid,
+-    const int     *__restrict__ d_cfirst,
+-    const int     *__restrict__ d_cnum,
+-    const int     *__restrict__ d_emitmode,
+-    const int     *__restrict__ d_sd,
+-    const int     *__restrict__ d_sdr,
+-    const float   *__restrict__ d_tsc,
+-    const float   *__restrict__ d_oesc,
+-    const int     *__restrict__ d_oesc_offset,
+-    const float   *__restrict__ d_beginsc,
+-    const float   *__restrict__ d_init_sc,
+-    const int     *__restrict__ d_begl_map,
+-    const int     *__restrict__ d_dmin1,
+-    const int     *__restrict__ d_dmax1,
+-    /* Batch windows */
+-    const uint8_t *__restrict__ d_dsq_batch,
+-    const int64_t *__restrict__ d_dsq_offset,
+-    const int64_t *__restrict__ d_win_i0,
+-    const int64_t *__restrict__ d_win_j0,
+-    int         n_windows,
+-    /* Workspace (pre-allocated per window) */
+-    float       *d_alpha,
+-    float       *d_alpha_begl,
+-    /* Output */
+-    float       *d_vsc_root,
+-    /* Optional per-end-position output: bestsc[j] = best local-Inside hit
+-     * score ENDING at position j (max over all lengths d and root local
+-     * begins). This is exactly the per-j input cmcalibrate feeds to its gamma
+-     * semi-HMM hit resolver. NULL => skip (legacy behavior). Stride = perj_stride
+-     * floats per window; bestsc[j] written at d_bestsc_j[win*perj_stride + (j-i0)]. */
+-    float       *d_bestsc_j,
+-    int          perj_stride,
+-    /* Optional FULL per-(j,d) root score output: alpha0[j][d] = best local-Inside
+-     * score of a hit of length d ending at j (this is cmcalibrate's per-length
+-     * bestsc[d], fed to UpdateGammaHitMx for ALL d). NULL => skip. Layout:
+-     * d_alpha0_jd[((int64)win*perj_stride + (j-i0))*alpha0_dstride + d]. */
+-    float       *d_alpha0_jd,
+-    int          alpha0_dstride,
+-    int          use_il_zero_emissions,
+-    int          begl_packed_width,
+-    const int *d_begl_offsets, const int *d_begl_lo, const int *d_begl_width,
+-    GPU_LevelSched sched,
+-    /* Optional per-j minimum root length d with score >= dmin_cut (NULL =>
+-     * skip; 0x7fffffff when none). Implemented for ROOT_STATE_FUSED builds;
+-     * other builds leave 0x7fffffff, which callers must treat as unknown. */
+-    float        dmin_cut,
+-    int         *d_dmin_j,
+-    GPU_Null3    n3,
+-    GPU_DPLayout ly
+-)
+-{
+-    asm("trap;");
++__global__ void INSIDE_LAUNCH_BOUNDS cyk_fast_scan_kernel_full_256(DP_KERNEL_PARAMS) {
++    dp_scan_body<true, 1>(DP_KERNEL_CALL_ARGS);
+ }
+-
++__global__ void INSIDE_LAUNCH_BOUNDS_WIDE inside_scan_kernel_full_wide(DP_KERNEL_PARAMS) {
++    dp_scan_body<false, 1>(DP_KERNEL_CALL_ARGS);
++}
++__global__ void INSIDE_LAUNCH_BOUNDS_WIDE cyk_fast_scan_kernel_full_wide(DP_KERNEL_PARAMS) {
++    dp_scan_body<true, 1>(DP_KERNEL_CALL_ARGS);
++}
++#else
++int gpu_full_layout_supported(void) { return 0; }
++__global__ void INSIDE_LAUNCH_BOUNDS_HIOCC inside_scan_kernel_full(DP_KERNEL_PARAMS) { asm("trap;"); }
++__global__ void INSIDE_LAUNCH_BOUNDS_HIOCC cyk_fast_scan_kernel_full(DP_KERNEL_PARAMS) { asm("trap;"); }
++__global__ void INSIDE_LAUNCH_BOUNDS       inside_scan_kernel_full_256(DP_KERNEL_PARAMS) { asm("trap;"); }
++__global__ void INSIDE_LAUNCH_BOUNDS       cyk_fast_scan_kernel_full_256(DP_KERNEL_PARAMS) { asm("trap;"); }
++__global__ void INSIDE_LAUNCH_BOUNDS_WIDE  inside_scan_kernel_full_wide(DP_KERNEL_PARAMS) { asm("trap;"); }
++__global__ void INSIDE_LAUNCH_BOUNDS_WIDE  cyk_fast_scan_kernel_full_wide(DP_KERNEL_PARAMS) { asm("trap;"); }
+ #endif
+diff --git a/src/scan.cu b/src/scan.cu
+index ff28df4..d5048f3 100644
+--- a/src/scan.cu
++++ b/src/scan.cu
+@@ -227,11 +227,11 @@ static int choose_wave_c(const std::vector<Segment> &segs, int W, int64_t cap, i
+     return (int)best_c;
+ }
+ 
+-static void build_tiles(const std::vector<Segment> &segs, int C, int W,
+-                        const std::vector<FastaSeq> &fwd, const std::vector<FastaSeq> &rev,
+-                        std::vector<GPU_Window> &wins, std::vector<WinMeta> &meta) {
+-    int64_t stride = std::max((int64_t)1, (int64_t)C * W);
+-    int64_t tile   = std::max((int64_t)1, (int64_t)(C + 1) * W);
++static void build_tiles_stride(const std::vector<Segment> &segs, int64_t stride, int W,
++                               const std::vector<FastaSeq> &fwd, const std::vector<FastaSeq> &rev,
++                               std::vector<GPU_Window> &wins, std::vector<WinMeta> &meta) {
++    stride = std::max((int64_t)1, stride);
++    int64_t tile = stride + W;
+     wins.clear(); meta.clear();
+     for (const Segment &g : segs) {
+         const FastaSeq &cur = (g.strand == '+') ? fwd[g.seq_idx] : rev[g.seq_idx];
+@@ -252,6 +252,12 @@ static void build_tiles(const std::vector<Segment> &segs, int C, int W,
+     }
+ }
+ 
++static void build_tiles(const std::vector<Segment> &segs, int C, int W,
++                        const std::vector<FastaSeq> &fwd, const std::vector<FastaSeq> &rev,
++                        std::vector<GPU_Window> &wins, std::vector<WinMeta> &meta) {
++    build_tiles_stride(segs, (int64_t)C * W, W, fwd, rev, wins, meta);
++}
++
+ /* ── E-value calibration (--calibrate) ──────────────────────────────────────
+  * Reproduces Infernal's cmcalibrate hit collection on the host from root
+  * cells exported by the GPU: ReportHitsGreedily per end position (lengths
+@@ -316,6 +322,7 @@ int main(int argc, char **argv) {
+     int top_only = 0;            /* --toponly: scan given (pre-oriented) sequences on + strand only */
+     int model_prefix = 0;        /* --model-prefix: each CM scans only sequences named "<CM name>|..."
+                                   * (many per-model segment sets in one process) */
++    int lpt_order = 0;           /* --lpt-order: scan CMs in descending M*W order for K6 overlap */
+     const char *calib_out_path = NULL;  /* --calibrate FILE */
+     long calib_budget = 16000000L;      /* --calib-budget: root cells per exact pass */
+     double calib_gtailn = 250.0, calib_ltailn = 750.0;  /* cmcalibrate --gtailn / --ltailn */
+@@ -334,6 +341,7 @@ int main(int argc, char **argv) {
+         if (strcmp(argv[i], "--evalue-residues") == 0 && i + 1 < argc) evalue_residues = atoll(argv[++i]);
+         if (strcmp(argv[i], "--toponly") == 0) top_only = 1;
+         if (strcmp(argv[i], "--model-prefix") == 0) model_prefix = 1;
++        if (strcmp(argv[i], "--lpt-order") == 0) lpt_order = 1;
+         if (strcmp(argv[i], "--calibrate") == 0 && i + 1 < argc) calib_out_path = argv[++i];
+         if (strcmp(argv[i], "--calib-budget") == 0 && i + 1 < argc) calib_budget = atol(argv[++i]);
+         if (strcmp(argv[i], "--gtailn") == 0 && i + 1 < argc) calib_gtailn = atof(argv[++i]);
+@@ -377,9 +385,9 @@ int main(int argc, char **argv) {
+     printf("CM library: %s\n", cm_lib_path);
+     printf("Query FASTA: %s\n\n", fasta_path);
+ 
+-    /* Optional whole-run device-memory reservation (GPU_MEM_RESERVE, see
+-     * src/gpu_arena.h): keeps the card to ourselves during timing runs and
+-     * makes batch sizes independent of other processes. */
++    /* Reserve GPU memory arena once by default (eliminates mid-run cudaMalloc/cudaFree).
++     * Set GPU_MEM_RESERVE=0 to disable. */
++    if (!getenv("GPU_MEM_RESERVE")) setenv("GPU_MEM_RESERVE", "auto", 0);
+     gpu_arena_init_from_env();
+ 
+     /* Read query sequences */
+@@ -406,27 +414,49 @@ int main(int argc, char **argv) {
+      * embedded HMM filter (later in the file). Counting all NAME lines
+      * double-counts. Use a flag: only count NAME lines that
+      * immediately follow an INFERNAL header. */
++    struct CmIdxEntry { long offset; int M, W, orig_idx; };
++    std::vector<CmIdxEntry> cm_index;
+     int total_cm_count = 0;
+     {
+         FILE *count_fp = fopen(cm_lib_path, "r");
+         if (count_fp) {
+             char cbuf[256];
+             int infernal_flag = 0;
+-            while (fgets(cbuf, sizeof(cbuf), count_fp)) {
+-                if (strncmp(cbuf, "INFERNAL", 8) == 0) {
++            CmIdxEntry cur = {0, 0, 0, 0};
++            bool in_entry = false;
++            while (true) {
++                long pos = ftell(count_fp);
++                if (!fgets(cbuf, sizeof(cbuf), count_fp)) break;
++                if (strncmp(cbuf, "INFERNAL1/a", 11) == 0) {
++                    if (in_entry) cm_index.push_back(cur);
++                    cur = {pos, 0, 0, (int)cm_index.size() + 1};
++                    in_entry = true;
+                     infernal_flag = 1;
+                 } else if (infernal_flag && strncmp(cbuf, "NAME", 4) == 0) {
+                     total_cm_count++;
+                     infernal_flag = 0;
++                } else if (in_entry && cur.M == 0 && strncmp(cbuf, "STATES", 6) == 0) {
++                    sscanf(cbuf + 6, "%d", &cur.M);
++                } else if (in_entry && cur.W == 0 && cbuf[0] == 'W' && cbuf[1] == ' ') {
++                    sscanf(cbuf + 1, "%d", &cur.W);
+                 }
+             }
++            if (in_entry) cm_index.push_back(cur);
+             fclose(count_fp);
+         }
+-        if (max_cm > 0 && max_cm < total_cm_count) total_cm_count = max_cm;
++        if (max_cm > 0 && max_cm < total_cm_count) {
++            total_cm_count = max_cm;
++            if ((int)cm_index.size() > max_cm) cm_index.resize(max_cm);
++        }
++        if (lpt_order && !cm_index.empty()) {
++            std::stable_sort(cm_index.begin(), cm_index.end(), [](const CmIdxEntry &a, const CmIdxEntry &b) {
++                return (int64_t)a.M * a.W > (int64_t)b.M * b.W;
++            });
++        }
+         const int scanned_model_count = total_cm_count;
+         if (evalue_models > 0) total_cm_count = evalue_models;
+-        printf("CM library: %d models (using %d for E-value correction)\n",
+-               scanned_model_count, total_cm_count);
++        printf("CM library: %d models (using %d for E-value correction)%s\n",
++               scanned_model_count, total_cm_count, lpt_order ? " [LPT order]" : "");
+         printf("Candidate E-value gate: %.9g (raw, pre-null3; -1 = legacy score gate)\n", candidate_evalue);
+     }
+ 
+@@ -474,8 +504,13 @@ int main(int argc, char **argv) {
+         }
+     }
+ 
++    size_t lpt_pos = 0;
+     while (1) {
+         if (max_cm > 0 && n_cms >= max_cm) break;
++        if (lpt_order) {
++            if (lpt_pos >= cm_index.size()) break;
++            fseek(cm_fp, cm_index[lpt_pos++].offset, SEEK_SET);
++        }
+         size_t hits_mark = all_hits.size();
+ 
+         long cm_pos = ftell(cm_fp);
+@@ -588,7 +623,7 @@ int main(int argc, char **argv) {
+                 if (packed_fit) packed_fit = std::min(packed_fit, batch_cap);
+                 if (full_fit) full_fit = std::min(full_fit, batch_cap);
+             }
+-            int resident = kind != 2 ? gpu_dp_resident_blocks(kind == 1) : 0;
++            int resident = kind != 2 ? gpu_dp_resident_blocks_dev(&d, kind == 1) : 0;
+             auto concurrency = [&](int fit, int64_t n_tiles) {
+                 int64_t c = fit;
+                 if (resident > 0) c = std::min(c, (int64_t)resident);
+@@ -611,21 +646,74 @@ int main(int argc, char **argv) {
+                             cm->name, kind, resident, std::max(dense_fit, std::max(packed_fit, full_fit)), C, (long)waves,
+                             (long)count_tiles(segs, C, W));
+             }
+-            build_tiles(segs, C, W, seqs, rc_seqs, wins, meta);
++            int64_t tile_stride = (int64_t)C * W;
++            /* Sub-W straggler splitting for BOTH Inside (kind==0) and heavy CYK (kind==1):
++             * exact W-1 overlap -> trust_lo_jp = W+1 is 100% bit-exact, while slashing the
++             * longest single-CTA critical path from 2*W down to 1.25*W! */
++            if (!c_env && W >= 256 && ((kind == 0 && C == 1) || (kind == 1 && C <= 2 && W >= 500))) {
++                int sdiv = 1;
++                if (kind == 0) {
++                    if (const char *se = getenv("GPU_INSIDE_STRAGGLE_DIV")) sdiv = atoi(se);
++                    else if (getenv("GPU_ENABLE_M7") && strcmp(getenv("GPU_ENABLE_M7"), "1") == 0) sdiv = 4;
++                } else {
++                    if (const char *se = getenv("GPU_CYK_STRAGGLE_DIV")) sdiv = atoi(se);
++                }
++                if (sdiv > 1) {
++                    int64_t cand_stride = std::max((int64_t)128, (int64_t)W / sdiv);
++                    int64_t base_tiles = count_tiles(segs, C, W);
++                    int64_t sub_tiles = 0;
++                    int64_t sub_t = cand_stride + W;
++                    for (const Segment &g : segs) {
++                        int64_t gn = g.hi - g.lo + 1;
++                        sub_tiles += (gn <= sub_t) ? 1 : 1 + (gn - sub_t + cand_stride - 1) / cand_stride;
++                    }
++                    /* Inside allows up to +resident extra tiles (worth splitting even 2-wave RNaseP);
++                     * CYK splits when extra tiles stay <= 25% of base_tiles or <= 2*resident. */
++                    int64_t max_ok = (kind == 0)
++                        ? ((resident > 0) ? std::max((int64_t)resident, base_tiles + resident) : (base_tiles * 2))
++                        : std::max(base_tiles + base_tiles / 4, (int64_t)2 * std::max(resident, 132));
++                    if (sub_tiles > base_tiles && sub_tiles <= max_ok) {
++                        tile_stride = cand_stride;
++                        if (getenv("GPU_PERF_CM_TIMING"))
++                            fprintf(stderr, "[STRAGGLE_SPLIT]\t%s\tkind=%d\tW=%d\tstride=%ld\ttiles=%ld->%ld\tresident=%d\n",
++                                    cm->name, kind, W, (long)tile_stride, (long)base_tiles, (long)sub_tiles, resident);
++                    }
++                }
++            }
++            build_tiles_stride(segs, tile_stride, W, seqs, rc_seqs, wins, meta);
+             int n = (int)wins.size();
+-            stride = (int)std::min((int64_t)(C + 1) * W, (int64_t)INT32_MAX);
++            /* Sort tiles descending by length so longest tiles start first on
++             * persistent SMs and short sequences backfill without tail waves. */
++            if (kind != 2 && n > 1) {
++                std::vector<int> ord(n);
++                for (int i = 0; i < n; i++) ord[i] = i;
++                std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) {
++                    return meta[a].win_len > meta[b].win_len;
++                });
++                std::vector<GPU_Window> sw(n);
++                std::vector<WinMeta> sm(n);
++                for (int i = 0; i < n; i++) { sw[i] = wins[ord[i]]; sm[i] = meta[ord[i]]; }
++                wins.swap(sw); meta.swap(sm);
++            }
++            stride = (int)std::min(tile_stride + W, (int64_t)INT32_MAX);
+             scores.assign(n, GPU_IMPOSSIBLE);
+             bj.clear();
+             if (n == 0) return 0;
++            /* Always prefer full packed layout when smaller (shrinks L2 footprint
++             * up to 47x on large CMs like SSU_rRNA_bacteria). */
+             int layout = 0, max_fit = dense_fit;
+-            if (may_pack && (strcmp(pk, "1") == 0 || concurrency(packed_fit, n) > concurrency(max_fit, n))) {
+-                layout = 1; max_fit = packed_fit;
+-            }
+-            if (may_full && (strcmp(pa, "1") == 0 || concurrency(full_fit, n) > concurrency(max_fit, n))) {
++            size_t dense_b = gpu_workspace_bytes_per_window(cm->M, cm->W, cm->n_begl, 0);
++            size_t full_b  = may_full ? gpu_workspace_bytes_full(&d) : SIZE_MAX;
++            if (may_full && (strcmp(pa, "1") == 0 || full_b < dense_b || concurrency(full_fit, n) > concurrency(max_fit, n))) {
+                 layout = 2; max_fit = full_fit;
++            } else if (may_pack && (strcmp(pk, "1") == 0 || concurrency(packed_fit, n) > concurrency(max_fit, n))) {
++                layout = 1; max_fit = packed_fit;
+             }
+             int packed_width = layout == 1 ? d.begl_packed_width : 0;
+-            ws_batch = std::max(1, std::min(max_fit, n));
++            /* Persistent resident-block pool: only allocate resident_blocks workspace slots
++             * instead of up to 20,616 slots (keeps working set hot in H800 L2 cache). */
++            int slot_cap = (kind != 2 && resident > 0) ? resident : max_fit;
++            ws_batch = std::max(1, std::min(max_fit, std::min(n, slot_cap)));
+             GPU_ScanWorkspace ws = {};
+             int ws_rc = layout == 2 ? gpu_scan_workspace_create_full(&ws, ws_batch, &d)
+                                     : gpu_scan_workspace_create(&ws, ws_batch, cm->M, cm->W, cm->n_begl, packed_width);

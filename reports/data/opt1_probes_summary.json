@@ -1,0 +1,826 @@
+{
+  "e2_le300_controls": {
+    "0_base_seed181": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "a243f055602abd1ed789ce972946cee3d388004bb563686a23d51431f9862f5b",
+      "hash_us": 348.35,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.447374,
+          "mu_orig": -3.998011,
+          "mu_extrap": -15.269068,
+          "nrandhits": 61935,
+          "tailp": 0.00645838,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.474091,
+          "mu_orig": -0.733824,
+          "mu_extrap": -10.759895,
+          "nrandhits": 46385,
+          "tailp": 0.00862348,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.718619,
+          "mu_orig": 1.844301,
+          "mu_extrap": -6.312385,
+          "nrandhits": 421520,
+          "tailp": 0.00284684,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.611785,
+          "mu_orig": 2.965962,
+          "mu_extrap": -6.181082,
+          "nrandhits": 323223,
+          "tailp": 0.00371261,
+          "dbsize": 1600000
+        }
+      },
+      "score_sha": {
+        "ECMGC": "f7e9711e975c6914",
+        "ECMGI": "c1926074f676f124",
+        "ECMLC": "cc4d3d3ff3b079fa",
+        "ECMLI": "0031d247bc1c97cf"
+      },
+      "ecm_lines": [
+        "ECMLC    0.71862    -6.31238     1.84430     1600000      421520  0.002847",
+        "ECMGC    0.44737   -15.26907    -3.99801     1600000       61935  0.006458",
+        "ECMLI    0.61178    -6.18108     2.96596     1600000      323223  0.003713",
+        "ECMGI    0.47409   -10.75990    -0.73382     1600000       46385  0.008623"
+      ]
+    },
+    "1_pos_repeat": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "a243f055602abd1ed789ce972946cee3d388004bb563686a23d51431f9862f5b",
+      "hash_us": 347.63,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.447374,
+          "mu_orig": -3.998011,
+          "mu_extrap": -15.269068,
+          "nrandhits": 61935,
+          "tailp": 0.00645838,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.474091,
+          "mu_orig": -0.733824,
+          "mu_extrap": -10.759895,
+          "nrandhits": 46385,
+          "tailp": 0.00862348,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.718619,
+          "mu_orig": 1.844301,
+          "mu_extrap": -6.312385,
+          "nrandhits": 421520,
+          "tailp": 0.00284684,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.611785,
+          "mu_orig": 2.965962,
+          "mu_extrap": -6.181082,
+          "nrandhits": 323223,
+          "tailp": 0.00371261,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 12.343,
+      "score_sha": {
+        "ECMGC": "f7e9711e975c6914",
+        "ECMGI": "c1926074f676f124",
+        "ECMLC": "cc4d3d3ff3b079fa",
+        "ECMLI": "0031d247bc1c97cf"
+      },
+      "ecm_lines": [
+        "ECMLC    0.71862    -6.31238     1.84430     1600000      421520  0.002847",
+        "ECMGC    0.44737   -15.26907    -3.99801     1600000       61935  0.006458",
+        "ECMLI    0.61178    -6.18108     2.96596     1600000      323223  0.003713",
+        "ECMGI    0.47409   -10.75990    -0.73382     1600000       46385  0.008623"
+      ]
+    },
+    "2_neg_seed182": {
+      "cm_name": "RNAfold.gap",
+      "seed": 182,
+      "cacheable": true,
+      "canonical_sha256": "6765a921c945b3da916f57f82b22b9584940463f549831fee4b7711ba5e7bd00",
+      "hash_us": 341.12,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.438902,
+          "mu_orig": -4.004241,
+          "mu_extrap": -15.484793,
+          "nrandhits": 61716,
+          "tailp": 0.0064813,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.510457,
+          "mu_orig": -0.630089,
+          "mu_extrap": -9.940491,
+          "nrandhits": 46352,
+          "tailp": 0.00862962,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.689672,
+          "mu_orig": 1.92792,
+          "mu_extrap": -6.569221,
+          "nrandhits": 420971,
+          "tailp": 0.00285055,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.602887,
+          "mu_orig": 3.097968,
+          "mu_extrap": -6.185017,
+          "nrandhits": 323406,
+          "tailp": 0.00371051,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 13.013,
+      "score_sha": {
+        "ECMGC": "2d4dbabdde95cd02",
+        "ECMGI": "ecf419cf10c9b249",
+        "ECMLC": "594e5f4033eb82cb",
+        "ECMLI": "bd8d36ce38403413"
+      },
+      "ecm_lines": [
+        "ECMLC    0.68967    -6.56922     1.92792     1600000      420971  0.002851",
+        "ECMGC    0.43890   -15.48479    -4.00424     1600000       61716  0.006481",
+        "ECMLI    0.60289    -6.18502     3.09797     1600000      323406  0.003711",
+        "ECMGI    0.51046    -9.94049    -0.63009     1600000       46352  0.008630"
+      ]
+    },
+    "3_neg_seed0": {
+      "cm_name": "RNAfold.gap",
+      "seed": 0,
+      "cacheable": false,
+      "canonical_sha256": "d79df938710a22622bd00bc13247fcba3172f639efd184f90b1b591cf9aa19d8",
+      "hash_us": 346.52,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.45683,
+          "mu_orig": -3.766272,
+          "mu_extrap": -14.803957,
+          "nrandhits": 61933,
+          "tailp": 0.00645859,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.506526,
+          "mu_orig": -0.514335,
+          "mu_extrap": -9.900764,
+          "nrandhits": 46441,
+          "tailp": 0.00861308,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.729906,
+          "mu_orig": 1.861319,
+          "mu_extrap": -6.171144,
+          "nrandhits": 422110,
+          "tailp": 0.00284286,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.602219,
+          "mu_orig": 2.973249,
+          "mu_extrap": -6.337258,
+          "nrandhits": 326779,
+          "tailp": 0.00367221,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 13.071,
+      "score_sha": {
+        "ECMGC": "2def9568f2166835",
+        "ECMGI": "14ef805bdfab144c",
+        "ECMLC": "a2f8fa110d24f08c",
+        "ECMLI": "2e7df47703ef7202"
+      },
+      "ecm_lines": [
+        "ECMLC    0.72991    -6.17114     1.86132     1600000      422110  0.002843",
+        "ECMGC    0.45683   -14.80396    -3.76627     1600000       61933  0.006459",
+        "ECMLI    0.60222    -6.33726     2.97325     1600000      326779  0.003672",
+        "ECMGI    0.50653    -9.90076    -0.51434     1600000       46441  0.008613"
+      ]
+    },
+    "4_neg_beta1e10": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "3578480f5af107ab22e4e4eb887aa058768f735402ed21f1c2226a8d2796bfde",
+      "hash_us": 345.11,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.447374,
+          "mu_orig": -3.998011,
+          "mu_extrap": -13.805201,
+          "nrandhits": 32175,
+          "tailp": 0.01243201,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.47496,
+          "mu_orig": -0.735239,
+          "mu_extrap": -9.932978,
+          "nrandhits": 31572,
+          "tailp": 0.01266945,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.765467,
+          "mu_orig": 1.462678,
+          "mu_extrap": -6.331558,
+          "nrandhits": 468038,
+          "tailp": 0.00256389,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.603485,
+          "mu_orig": 2.534226,
+          "mu_extrap": -6.986147,
+          "nrandhits": 375301,
+          "tailp": 0.00319743,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 9.749,
+      "score_sha": {
+        "ECMGC": "ac3c688656434f07",
+        "ECMGI": "617db23ea44f4302",
+        "ECMLC": "bc2960fea810e670",
+        "ECMLI": "3c62c2f38a557249"
+      },
+      "ecm_lines": [
+        "ECMLC    0.76547    -6.33156     1.46268     1600000      468038  0.002564",
+        "ECMGC    0.44737   -13.80520    -3.99801     1600000       32175  0.012432",
+        "ECMLI    0.60349    -6.98615     2.53423     1600000      375301  0.003197",
+        "ECMGI    0.47496    -9.93298    -0.73524     1600000       31572  0.012669"
+      ]
+    },
+    "5_neg_mut_emit": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "2dc6edf6cce6f642bc7ba69cf571688ed03932184c91edc2d4f5326b3a07cafe",
+      "hash_us": 359.38,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.446917,
+          "mu_orig": -3.994725,
+          "mu_extrap": -15.277231,
+          "nrandhits": 61933,
+          "tailp": 0.00645859,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.47409,
+          "mu_orig": -0.733824,
+          "mu_extrap": -10.759907,
+          "nrandhits": 46385,
+          "tailp": 0.00862348,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.718625,
+          "mu_orig": 1.844301,
+          "mu_extrap": -6.312296,
+          "nrandhits": 421515,
+          "tailp": 0.00284687,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.612214,
+          "mu_orig": 2.965931,
+          "mu_extrap": -6.174593,
+          "nrandhits": 323203,
+          "tailp": 0.00371284,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 13.295,
+      "score_sha": {
+        "ECMGC": "9b5077f2d8a12ffc",
+        "ECMGI": "7918b463db34508e",
+        "ECMLC": "c5872b9ddbf30928",
+        "ECMLI": "8698f3e4b1b016a3"
+      },
+      "ecm_lines": [
+        "ECMLC    0.71862    -6.31230     1.84430     1600000      421515  0.002847",
+        "ECMGC    0.44692   -15.27723    -3.99473     1600000       61933  0.006459",
+        "ECMLI    0.61221    -6.17459     2.96593     1600000      323203  0.003713",
+        "ECMGI    0.47409   -10.75991    -0.73382     1600000       46385  0.008623"
+      ]
+    },
+    "6_neg_nonull3": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "7d770af4df1f5976080884435ab4ddf21983c86ec11dc53bd68b332032198321",
+      "hash_us": 342.29,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.45271,
+          "mu_orig": -3.694053,
+          "mu_extrap": -14.820203,
+          "nrandhits": 61598,
+          "tailp": 0.00649372,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.4933,
+          "mu_orig": -0.438,
+          "mu_extrap": -10.065162,
+          "nrandhits": 46191,
+          "tailp": 0.0086597,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.707892,
+          "mu_orig": 1.863362,
+          "mu_extrap": -6.410891,
+          "nrandhits": 419725,
+          "tailp": 0.00285901,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.613809,
+          "mu_orig": 3.062,
+          "mu_extrap": -6.02063,
+          "nrandhits": 316501,
+          "tailp": 0.00379146,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 14.185,
+      "score_sha": {
+        "ECMGC": "e77fe32a553011af",
+        "ECMGI": "319870ce4f851afa",
+        "ECMLC": "1e6aa2cd024befca",
+        "ECMLI": "355a97a00b5bfa30"
+      },
+      "ecm_lines": [
+        "ECMLC    0.70789    -6.41089     1.86336     1600000      419725  0.002859",
+        "ECMGC    0.45271   -14.82020    -3.69405     1600000       61598  0.006494",
+        "ECMLI    0.61381    -6.02063     3.06200     1600000      316501  0.003791",
+        "ECMGI    0.49330   -10.06516    -0.43800     1600000       46191  0.008660"
+      ]
+    }
+  },
+  "e2_b301_shadow": {
+    "q_run1": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "8dff433d2563befa52174f0d554bede047aeb4299c9f5ba45182c585e989f2b3",
+      "hash_us": 1330.53,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.260998,
+          "mu_orig": -54.655083,
+          "mu_extrap": -64.163886,
+          "nrandhits": 4785,
+          "tailp": 0.08359457,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.305063,
+          "mu_orig": -31.461407,
+          "mu_extrap": -39.626032,
+          "nrandhits": 4828,
+          "tailp": 0.08285004,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.763483,
+          "mu_orig": -0.641825,
+          "mu_extrap": -8.2445,
+          "nrandhits": 398152,
+          "tailp": 0.00301392,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.749429,
+          "mu_orig": -0.468029,
+          "mu_extrap": -8.142879,
+          "nrandhits": 377691,
+          "tailp": 0.0031772,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 67.311,
+      "score_sha": {
+        "ECMGC": "2b2ae900a1a4ec51ebc069d27a3ee619171ce5c62576b5c45490e90136f1e748",
+        "ECMGI": "db03d33649b83830b7d709d457541ccec51e386c1fefba81573df11a1bc7d3d3",
+        "ECMLC": "4754a61d53d8160a8b471fc4969e410a6744e96612d4ae43c3010418ee2a2b10",
+        "ECMLI": "f36cdcc83a3692a71bbce3644b373d2505ee3e1465e6dd86081a7c4572e8e027"
+      },
+      "ecm_lines": [
+        "ECMLC    0.76348    -8.24450    -0.64182     1600000      398152  0.003014",
+        "ECMGC    0.26100   -64.16389   -54.65508     1600000        4785  0.083595",
+        "ECMLI    0.74943    -8.14288    -0.46803     1600000      377691  0.003177",
+        "ECMGI    0.30506   -39.62603   -31.46141     1600000        4828  0.082850"
+      ],
+      "non_cm_headers": {
+        "NSEQ": [
+          "NSEQ     1",
+          "NSEQ  1"
+        ],
+        "EFFN": [
+          "EFFN     0.753906",
+          "EFFN  0.761719"
+        ],
+        "CKSUM": [
+          "CKSUM    2659141352",
+          "CKSUM 2659141352"
+        ],
+        "EFP7GF": [
+          "EFP7GF   -8.3151 0.70522"
+        ],
+        "MAXL": [
+          "MAXL  527"
+        ]
+      }
+    },
+    "b0_gray": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "8dff433d2563befa52174f0d554bede047aeb4299c9f5ba45182c585e989f2b3",
+      "hash_us": 1345.02,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.260998,
+          "mu_orig": -54.655083,
+          "mu_extrap": -64.163886,
+          "nrandhits": 4785,
+          "tailp": 0.08359457,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.305063,
+          "mu_orig": -31.461407,
+          "mu_extrap": -39.626032,
+          "nrandhits": 4828,
+          "tailp": 0.08285004,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.763483,
+          "mu_orig": -0.641825,
+          "mu_extrap": -8.2445,
+          "nrandhits": 398152,
+          "tailp": 0.00301392,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.749429,
+          "mu_orig": -0.468029,
+          "mu_extrap": -8.142879,
+          "nrandhits": 377691,
+          "tailp": 0.0031772,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 73.017,
+      "score_sha": {
+        "ECMGC": "2b2ae900a1a4ec51ebc069d27a3ee619171ce5c62576b5c45490e90136f1e748",
+        "ECMGI": "db03d33649b83830b7d709d457541ccec51e386c1fefba81573df11a1bc7d3d3",
+        "ECMLC": "4754a61d53d8160a8b471fc4969e410a6744e96612d4ae43c3010418ee2a2b10",
+        "ECMLI": "f36cdcc83a3692a71bbce3644b373d2505ee3e1465e6dd86081a7c4572e8e027"
+      },
+      "ecm_lines": [
+        "ECMLC    0.76348    -8.24450    -0.64182     1600000      398152  0.003014",
+        "ECMGC    0.26100   -64.16389   -54.65508     1600000        4785  0.083595",
+        "ECMLI    0.74943    -8.14288    -0.46803     1600000      377691  0.003177",
+        "ECMGI    0.30506   -39.62603   -31.46141     1600000        4828  0.082850"
+      ],
+      "non_cm_headers": {
+        "NSEQ": [
+          "NSEQ     2",
+          "NSEQ  2"
+        ],
+        "EFFN": [
+          "EFFN     0.753906",
+          "EFFN  0.855469"
+        ],
+        "CKSUM": [
+          "CKSUM    4178148570",
+          "CKSUM 4178148570"
+        ],
+        "EFP7GF": [
+          "EFP7GF   -11.0096 0.70384"
+        ],
+        "MAXL": [
+          "MAXL  525"
+        ]
+      }
+    },
+    "b1_neg": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "d5b4d5e4f8dc31177f18921c522e0559bbac1b4c3d3e074d4ca2883ec30682bd",
+      "hash_us": 1346.61,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.30222,
+          "mu_orig": -41.927299,
+          "mu_extrap": -51.135313,
+          "nrandhits": 6466,
+          "tailp": 0.06186205,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.336365,
+          "mu_orig": -22.338463,
+          "mu_extrap": -30.600707,
+          "nrandhits": 6442,
+          "tailp": 0.06209252,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.763467,
+          "mu_orig": -0.653318,
+          "mu_extrap": -8.232726,
+          "nrandhits": 391095,
+          "tailp": 0.00306831,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.74176,
+          "mu_orig": -0.472055,
+          "mu_extrap": -8.192079,
+          "nrandhits": 368236,
+          "tailp": 0.00325878,
+          "dbsize": 1600000
+        }
+      },
+      "wall_s": 80.78,
+      "score_sha": {
+        "ECMGC": "5616d096443e9ed9513104e8157a328d1325972b3d77ffb86c8c0cbcdb8dade5",
+        "ECMGI": "e71bbf4f533ecd744d2995416f3e5195729706cc5aa4ffe4ccbecc528ca7fcf3",
+        "ECMLC": "e9b23111718e4647544ebc046efcdd9f13156cf7e0b55c45c9d40f89f0d21f49",
+        "ECMLI": "c56e0e3d9bb28293b90fedc6dc79e695803bddb05e5ceb83740e0dda95c3c361"
+      },
+      "ecm_lines": [
+        "ECMLC    0.76347    -8.23273    -0.65332     1600000      391095  0.003068",
+        "ECMGC    0.30222   -51.13531   -41.92730     1600000        6466  0.061862",
+        "ECMLI    0.74176    -8.19208    -0.47205     1600000      368236  0.003259",
+        "ECMGI    0.33637   -30.60071   -22.33846     1600000        6442  0.062093"
+      ],
+      "non_cm_headers": {
+        "NSEQ": [
+          "NSEQ     2",
+          "NSEQ  2"
+        ],
+        "EFFN": [
+          "EFFN     1.121094",
+          "EFFN  1.269531"
+        ],
+        "CKSUM": [
+          "CKSUM    2597837773",
+          "CKSUM 2597837773"
+        ],
+        "EFP7GF": [
+          "EFP7GF   -11.1269 0.70392"
+        ],
+        "MAXL": [
+          "MAXL  526"
+        ]
+      }
+    }
+  },
+  "e1_db_length_tails": {
+    "rfam_af3": {
+      "label": "rfam_af3",
+      "uncompressed_bytes": 214797003,
+      "nseq": 809140,
+      "total_nt": 130745619,
+      "mean_len": 161.59,
+      "min": 19,
+      "p50": 102,
+      "p90": 238,
+      "p95": 357,
+      "p99": 1525,
+      "p999": 3662,
+      "max": 10656,
+      "base_weighted_p50": 181,
+      "base_weighted_p90": 2546,
+      "base_weighted_p95": 3141,
+      "base_weighted_p99": 4546,
+      "gt_2k": {
+        "count": 5212,
+        "nt": 15945749,
+        "nt_pct": 12.196
+      },
+      "gt_5k": {
+        "count": 147,
+        "nt": 889006,
+        "nt_pct": 0.68
+      },
+      "gt_10k": {
+        "count": 3,
+        "nt": 31338,
+        "nt_pct": 0.024
+      },
+      "gt_50k": {
+        "count": 0,
+        "nt": 0,
+        "nt_pct": 0.0
+      },
+      "gt_100k": {
+        "count": 0,
+        "nt": 0,
+        "nt_pct": 0.0
+      },
+      "gt_1m": {
+        "count": 0,
+        "nt": 0,
+        "nt_pct": 0.0
+      }
+    },
+    "nucleotide_collection": {
+      "label": "nucleotide_collection",
+      "uncompressed_bytes": 10661880788,
+      "nseq": 6731245,
+      "total_nt": 9876333329,
+      "mean_len": 1467.24,
+      "min": 6,
+      "p50": 794,
+      "p90": 3364,
+      "p95": 4863,
+      "p99": 9577,
+      "p999": 22528,
+      "max": 2480592,
+      "base_weighted_p50": 2761,
+      "base_weighted_p90": 10193,
+      "base_weighted_p95": 15873,
+      "base_weighted_p99": 94593,
+      "gt_2k": {
+        "count": 1416000,
+        "nt": 6091716332,
+        "nt_pct": 61.6799
+      },
+      "gt_5k": {
+        "count": 318010,
+        "nt": 2735119557,
+        "nt_pct": 27.6937
+      },
+      "gt_10k": {
+        "count": 60024,
+        "nt": 1016762211,
+        "nt_pct": 10.2949
+      },
+      "gt_50k": {
+        "count": 1219,
+        "nt": 139156089,
+        "nt_pct": 1.409
+      },
+      "gt_100k": {
+        "count": 566,
+        "nt": 95127965,
+        "nt_pct": 0.9632
+      },
+      "gt_1m": {
+        "count": 3,
+        "nt": 4996236,
+        "nt_pct": 0.0506
+      }
+    },
+    "rnacentral_28.0": {
+      "label": "rnacentral_28.0",
+      "uncompressed_bytes": 43836460838,
+      "nseq": 48053536,
+      "total_nt": 41338415722,
+      "mean_len": 860.26,
+      "min": 10,
+      "p50": 413,
+      "p90": 1530,
+      "p95": 2364,
+      "p99": 5903,
+      "p999": 43665,
+      "max": 991425,
+      "base_weighted_p50": 1528,
+      "base_weighted_p90": 49612,
+      "base_weighted_p95": 98960,
+      "base_weighted_p99": 360183,
+      "gt_2k": {
+        "count": 2873207,
+        "nt": 17269569874,
+        "nt_pct": 41.7761
+      },
+      "gt_5k": {
+        "count": 654221,
+        "nt": 10626260928,
+        "nt_pct": 25.7055
+      },
+      "gt_10k": {
+        "count": 210861,
+        "nt": 7707770190,
+        "nt_pct": 18.6455
+      },
+      "gt_50k": {
+        "count": 40604,
+        "nt": 4111648354,
+        "nt_pct": 9.9463
+      },
+      "gt_100k": {
+        "count": 10719,
+        "nt": 2038132996,
+        "nt_pct": 4.9304
+      },
+      "gt_1m": {
+        "count": 0,
+        "nt": 0,
+        "nt_pct": 0.0
+      }
+    }
+  },
+  "e2b_le300_bisection": {
+    "seqs_exact_match": "160/160",
+    "cm_params_before_renorm": {
+      "n_diffs_gt_1e6": {
+        "t": 1154,
+        "e": 744,
+        "bsc": 0,
+        "endsc": 0
+      },
+      "max_diffs_bits": {
+        "t": 0.0004702,
+        "e": 0.0004372,
+        "bsc": 0.0,
+        "endsc": 0.0
+      }
+    },
+    "cm_params_after_renorm": {
+      "n_diffs_gt_1e6": {
+        "t": 1,
+        "e": 0,
+        "bsc": 0,
+        "endsc": 0
+      },
+      "max_diffs_bits": {
+        "t": 1e-06,
+        "e": 5e-07,
+        "bsc": 0.0,
+        "endsc": 0.0
+      }
+    },
+    "cpu_summary": {
+      "cm_name": "RNAfold.gap",
+      "seed": 181,
+      "cacheable": true,
+      "canonical_sha256": "a243f055602abd1ed789ce972946cee3d388004bb563686a23d51431f9862f5b",
+      "hash_us": 348.35,
+      "modes": {
+        "ECMGC": {
+          "lambda": 0.447374,
+          "mu_orig": -3.998011,
+          "mu_extrap": -15.269068,
+          "nrandhits": 61935,
+          "tailp": 0.00645838,
+          "dbsize": 1600000
+        },
+        "ECMGI": {
+          "lambda": 0.474091,
+          "mu_orig": -0.733824,
+          "mu_extrap": -10.759895,
+          "nrandhits": 46385,
+          "tailp": 0.00862348,
+          "dbsize": 1600000
+        },
+        "ECMLC": {
+          "lambda": 0.718619,
+          "mu_orig": 1.844301,
+          "mu_extrap": -6.312385,
+          "nrandhits": 421520,
+          "tailp": 0.00284684,
+          "dbsize": 1600000
+        },
+        "ECMLI": {
+          "lambda": 0.611785,
+          "mu_orig": 2.965962,
+          "mu_extrap": -6.181082,
+          "nrandhits": 323223,
+          "tailp": 0.00371261,
+          "dbsize": 1600000
+        }
+      }
+    },
+    "gpu_before_tsv": "#cm_name\tcm_acc\tmode\tlambda\tmu_extrap\tmu_orig\tdbsize\tnrandhits\ttailp\tn_fit\tnrand_exact\texact_seqs\tcut\tcells_exact\tcells_tail\tpasses\tseconds\nRNAfold.gap\t\tECMGC\t0.44706\t-15.27880\t-3.99714\t1600000\t62011\t0.006450\t400\t1\t160\t0.000\t39731107\t0\t2\t4.368\nRNAfold.gap\t\tECMGI\t0.47538\t-10.72639\t-0.72365\t1600000\t46469\t0.008608\t400\t1\t160\t0.000\t66802639\t0\t3\t4.408\nRNAfold.gap\t\tECMLC\t0.71859\t-6.30985\t1.84688\t1600000\t421419\t0.002848\t1199\t1\t160\t0.000\t6018938\t0\t2\t1.959\nRNAfold.gap\t\tECMLI\t0.61200\t-6.17298\t2.97008\t1600000\t323068\t0.003714\t1199\t1\t160\t0.000\t7982218\t0\t2\t2.346\n",
+    "gpu_after_renorm_tsv": "#cm_name\tcm_acc\tmode\tlambda\tmu_extrap\tmu_orig\tdbsize\tnrandhits\ttailp\tn_fit\tnrand_exact\texact_seqs\tcut\tcells_exact\tcells_tail\tpasses\tseconds\nRNAfold.gap\t\tECMGC\t0.44737\t-15.27257\t-3.99801\t1600000\t62030\t0.006448\t400\t1\t160\t0.000\t39730507\t0\t2\t4.227\nRNAfold.gap\t\tECMGI\t0.47439\t-10.74871\t-0.72535\t1600000\t46465\t0.008609\t399\t1\t160\t0.000\t66800580\t0\t3\t5.419\nRNAfold.gap\t\tECMLC\t0.71862\t-6.31241\t1.84430\t1600000\t421520\t0.002847\t1200\t1\t160\t0.000\t6018551\t0\t2\t2.045\nRNAfold.gap\t\tECMLI\t0.61183\t-6.17794\t2.96778\t1600000\t323100\t0.003714\t1199\t1\t160\t0.000\t7981309\t0\t2\t2.545\n"
+  },
+  "e3_protenix_probe_log": "2026-12-28 08:00:56,732 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\n2026-12-28 08:00:57,587 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\n2026-12-28 08:00:57,866 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\n2026-12-28 08:00:58,907 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\n2026-12-28 08:00:59,406 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\n2026-12-28 08:00:59,667 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\n2026-12-28 08:00:59,957 [/inspire/ssd/project/sais-lifescience/public/linzq_hzh/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0\nLoaded query.afa: n_rows=4418, q_len=86, q_seq_prefix=GGAGGGGUGGCCGAGUGGUUAAAG\n\n=== Config defaults ===\nconfigs_inference.use_rna_msa = False\nconfigs_data.msa = {\n  \"enable_prot_msa\": true,\n  \"prot_seq_or_filename_to_msadir_jsons\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc1311d0>\",\n  \"prot_msadir_raw_paths\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131210>\",\n  \"prot_pairing_dbs\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131290>\",\n  \"prot_non_pairing_dbs\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131310>\",\n  \"prot_indexing_methods\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131390>\",\n  \"enable_rna_msa\": true,\n  \"rna_seq_or_filename_to_msadir_jsons\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131410>\",\n  \"rna_msadir_raw_paths\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131490>\",\n  \"rna_indexing_methods\": \"<protenix.config.extend_types.ListValue object at 0x7f9ebc131510>\",\n  \"min_size\": {\n    \"train\": 1,\n    \"test\": 1\n  },\n  \"max_size\": {\n    \"train\": 16384,\n    \"test\": 16384\n  },\n  \"sample_cutoff\": {\n    \"train\": 16384,\n    \"test\": 16384\n  }\n}\nconfigs_base.model.msa_module = {\n  \"c_m\": 64,\n  \"c_z\": \"<protenix.config.extend_types.GlobalConfigValue object at 0x7f9ebc13c090>\",\n  \"c_s_inputs\": \"<protenix.config.extend_types.GlobalConfigValue object at 0x7f9ebc13c0d0>\",\n  \"n_blocks\": 4,\n  \"msa_dropout\": 0.15,\n  \"pair_dropout\": 0.25,\n  \"blocks_per_ckpt\": \"<protenix.config.extend_types.GlobalConfigValue object at 0x7f9ebc13c110>\",\n  \"hidden_scale_up\": \"<protenix.config.extend_types.GlobalConfigValue object at 0x7f9ebc13c150>\",\n  \"msa_chunk_size\": \"<protenix.config.extend_types.ValueMaybeNone object at 0x7f9ebc13c190>\",\n  \"msa_max_size\": 16384\n}\n\n=== Case Summary ===\n{\"label\": \"1_query_only\", \"use_rna_msa\": true, \"msa_shape\": [2, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 1, \"msa_sha256\": \"a832ef66fd2435a2\", \"profile_sha256\": \"2ca7bf0e85cfc888\", \"deletion_mean_sum\": 0.0, \"has_deletion_sum\": 0.0, \"deletion_value_sum\": 0.0, \"msa_row0_eq_query_only\": null}\n{\"label\": \"2_path_but_flag_false\", \"use_rna_msa\": false, \"msa_shape\": [2, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 1, \"msa_sha256\": \"a832ef66fd2435a2\", \"profile_sha256\": \"2ca7bf0e85cfc888\", \"deletion_mean_sum\": 0.0, \"has_deletion_sum\": 0.0, \"deletion_value_sum\": 0.0, \"msa_row0_eq_query_only\": null}\n{\"label\": \"3_path_full_flag_true\", \"use_rna_msa\": true, \"msa_shape\": [4419, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 4418, \"msa_sha256\": \"a14783807b4a0228\", \"profile_sha256\": \"81b3d074beab5142\", \"deletion_mean_sum\": 0.0, \"has_deletion_sum\": 0.0, \"deletion_value_sum\": 0.0, \"msa_row0_eq_query_only\": null}\n{\"label\": \"4_path_rev_flag_true\", \"use_rna_msa\": true, \"msa_shape\": [4419, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 4418, \"msa_sha256\": \"00bb0aead5301488\", \"profile_sha256\": \"81b3d074beab5142\", \"deletion_mean_sum\": 0.0, \"has_deletion_sum\": 0.0, \"deletion_value_sum\": 0.0, \"msa_row0_eq_query_only\": null}\n{\"label\": \"5_path_sub10_flag_true\", \"use_rna_msa\": true, \"msa_shape\": [11, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 10, \"msa_sha256\": \"dd5a613ffb4eaec5\", \"profile_sha256\": \"556b9ebb9ab9d9aa\", \"deletion_mean_sum\": 0.0, \"has_deletion_sum\": 0.0, \"deletion_value_sum\": 0.0, \"msa_row0_eq_query_only\": null}\n{\"label\": \"6_inline_empty_shadows_path\", \"use_rna_msa\": true, \"msa_shape\": [2, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 1, \"msa_sha256\": \"a832ef66fd2435a2\", \"profile_sha256\": \"2ca7bf0e85cfc888\", \"deletion_mean_sum\": 0.0, \"has_deletion_sum\": 0.0, \"deletion_value_sum\": 0.0, \"msa_row0_eq_query_only\": null}\n{\"label\": \"7_path_with_insertions\", \"use_rna_msa\": true, \"msa_shape\": [3, 86], \"msa_dtype\": \"int8\", \"rna_unpair_num_alignments\": 2, \"msa_sha256\": \"eaceb4d7950ba984\", \"profile_sha256\": \"091576944eb3fdf5\", \"deletion_mean_sum\": 2.0, \"has_deletion_sum\": 1.0, \"deletion_value_sum\": 0.590334470601733, \"msa_row0_eq_query_only\": null}\n\n=== Pairwise Diffs ===\n2(flag=False) == 1(query_only) msa: True profile: True\n6(unpairedMsa='' + path) == 1(query_only) msa: True\n3(full) vs 1(query_only) max |d_profile|: 0.9173834323883057\n3(full) vs 4(rev) msa exact equal: False\n3(full) vs 4(rev) msa sorted-row equal: True\n3(full) vs 4(rev) max |d_profile|: 0.0\n3(full) vs 5(sub10) max |d_profile|: 0.8628338575363159\n\n=== Model-side Sampling Check ===\nstrategy=random: sampled_msa_shape=[2230, 86]\nstrategy=topk: sampled_msa_shape=[2230, 86]\n"
+}

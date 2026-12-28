@@ -1,0 +1,27 @@
+# Build artifacts
+*.o
+*.a
+*.so
+*.pyc
+__pycache__/
+build/
+dist/
+*.egg-info/
+
+# Compiled binaries
+rmsa-opt/bin/
+infernal-gpu-opt/infernal_gpu/bin/
+infernal-gpu-opt/bin_*/
+
+# Large sequence databases & run outputs
+*.fasta
+*.fa.gz
+*.fna
+*.cm.i1*
+*.a3m
+*.afa
+*.sto
+*.qcache
+runs/
+tmp/
+.DS_Store

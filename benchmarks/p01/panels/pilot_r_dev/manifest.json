@@ -1,0 +1,130 @@
+{
+  "panel": "pilot_r_dev_12plus6",
+  "tier": "DEV_ONLY",
+  "db1": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/pilot_r_dev/dev_rnacentral_250mb.fasta",
+  "db2": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/pilot_r_dev/dev_nt_250mb.fasta",
+  "queries": [
+    {
+      "id": "r_le300_01",
+      "bucket": "le300",
+      "src_id": "URS0000AF1685",
+      "len": 86,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_01.fa"
+    },
+    {
+      "id": "r_le300_02",
+      "bucket": "le300",
+      "src_id": "URS0001163A9B",
+      "len": 253,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_02.fa"
+    },
+    {
+      "id": "r_le300_03",
+      "bucket": "le300",
+      "src_id": "URS0000BDC406",
+      "len": 108,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_03.fa"
+    },
+    {
+      "id": "r_le300_04",
+      "bucket": "le300",
+      "src_id": "URS0001389897",
+      "len": 253,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_04.fa"
+    },
+    {
+      "id": "r_b301_450_01",
+      "bucket": "b301_450",
+      "src_id": "URS0002353B0E",
+      "len": 358,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_01.fa"
+    },
+    {
+      "id": "r_b301_450_02",
+      "bucket": "b301_450",
+      "src_id": "URS0001DB2D5B",
+      "len": 439,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_02.fa"
+    },
+    {
+      "id": "r_b301_450_03",
+      "bucket": "b301_450",
+      "src_id": "URS00017E7A48",
+      "len": 325,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_03.fa"
+    },
+    {
+      "id": "r_b301_450_04",
+      "bucket": "b301_450",
+      "src_id": "URS00000E8870",
+      "len": 411,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_04.fa"
+    },
+    {
+      "id": "r_gt450_01",
+      "bucket": "gt450",
+      "src_id": "URS0001865797",
+      "len": 504,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_01.fa"
+    },
+    {
+      "id": "r_gt450_02",
+      "bucket": "gt450",
+      "src_id": "URS0001EA2353",
+      "len": 497,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_02.fa"
+    },
+    {
+      "id": "r_gt450_03",
+      "bucket": "gt450",
+      "src_id": "URS000147CBF2",
+      "len": 558,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_03.fa"
+    },
+    {
+      "id": "r_gt450_04",
+      "bucket": "gt450",
+      "src_id": "URS00013E87A9",
+      "len": 575,
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_04.fa"
+    }
+  ],
+  "boundary": [
+    {
+      "id": "bnd_len29",
+      "len": 29,
+      "src_id": "URS000059FE4C",
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/boundary/bnd_len29.fa"
+    },
+    {
+      "id": "bnd_len30",
+      "len": 30,
+      "src_id": "URS000011262D",
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/boundary/bnd_len30.fa"
+    },
+    {
+      "id": "bnd_len300",
+      "len": 300,
+      "src_id": "URS00020A487F",
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/boundary/bnd_len300.fa"
+    },
+    {
+      "id": "bnd_len301",
+      "len": 301,
+      "src_id": "URS000146FECB",
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/boundary/bnd_len301.fa"
+    },
+    {
+      "id": "bnd_len450",
+      "len": 450,
+      "src_id": "URS0000F7122F",
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/boundary/bnd_len450.fa"
+    },
+    {
+      "id": "bnd_len451",
+      "len": 451,
+      "src_id": "URS000180E7ED",
+      "path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/boundary/bnd_len451.fa"
+    }
+  ]
+}

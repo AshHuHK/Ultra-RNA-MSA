@@ -1,0 +1,173 @@
+{
+  "panel": "pilot_i_dev_20cm_25mb",
+  "tier": "DEV_ONLY",
+  "n_models": 20,
+  "models": [
+    {
+      "bif": 1,
+      "name": "5S_rRNA",
+      "acc": "RF00001",
+      "M": 369,
+      "CLEN": 120,
+      "W": 138
+    },
+    {
+      "bif": 2,
+      "name": "tRNA",
+      "acc": "RF00005",
+      "M": 227,
+      "CLEN": 71,
+      "W": 219
+    },
+    {
+      "bif": 3,
+      "name": "5_8S_rRNA",
+      "acc": "RF00002",
+      "M": 481,
+      "CLEN": 154,
+      "W": 185
+    },
+    {
+      "bif": 3,
+      "name": "U1",
+      "acc": "RF00003",
+      "M": 517,
+      "CLEN": 166,
+      "W": 186
+    },
+    {
+      "bif": 4,
+      "name": "U2",
+      "acc": "RF00004",
+      "M": 600,
+      "CLEN": 192,
+      "W": 219
+    },
+    {
+      "bif": 7,
+      "name": "RNaseP_bact_a",
+      "acc": "RF00010",
+      "M": 1140,
+      "CLEN": 367,
+      "W": 609
+    },
+    {
+      "bif": 9,
+      "name": "RNaseP_bact_b",
+      "acc": "RF00011",
+      "M": 1144,
+      "CLEN": 365,
+      "W": 423
+    },
+    {
+      "bif": 4,
+      "name": "Metazoa_SRP",
+      "acc": "RF00017",
+      "M": 921,
+      "CLEN": 299,
+      "W": 372
+    },
+    {
+      "bif": 5,
+      "name": "tmRNA",
+      "acc": "RF00023",
+      "M": 1151,
+      "CLEN": 374,
+      "W": 546
+    },
+    {
+      "bif": 5,
+      "name": "Intron_gpI",
+      "acc": "RF00028",
+      "M": 788,
+      "CLEN": 253,
+      "W": 1343
+    },
+    {
+      "bif": 4,
+      "name": "FMN",
+      "acc": "RF00050",
+      "M": 438,
+      "CLEN": 138,
+      "W": 200
+    },
+    {
+      "bif": 2,
+      "name": "TPP",
+      "acc": "RF00059",
+      "M": 329,
+      "CLEN": 105,
+      "W": 210
+    },
+    {
+      "bif": 2,
+      "name": "SAM",
+      "acc": "RF00162",
+      "M": 338,
+      "CLEN": 108,
+      "W": 186
+    },
+    {
+      "bif": 1,
+      "name": "Purine",
+      "acc": "RF00167",
+      "M": 315,
+      "CLEN": 102,
+      "W": 118
+    },
+    {
+      "bif": 3,
+      "name": "Lysine",
+      "acc": "RF00168",
+      "M": 565,
+      "CLEN": 182,
+      "W": 285
+    },
+    {
+      "bif": 4,
+      "name": "Cobalamin",
+      "acc": "RF00174",
+      "M": 591,
+      "CLEN": 189,
+      "W": 385
+    },
+    {
+      "bif": 31,
+      "name": "SSU_rRNA_bacteria",
+      "acc": "RF00177",
+      "M": 4758,
+      "CLEN": 1533,
+      "W": 1587
+    },
+    {
+      "bif": 3,
+      "name": "c-di-AMP",
+      "acc": "RF00379",
+      "M": 421,
+      "CLEN": 134,
+      "W": 321
+    },
+    {
+      "bif": 1,
+      "name": "Glycine",
+      "acc": "RF00504",
+      "M": 291,
+      "CLEN": 94,
+      "W": 222
+    },
+    {
+      "bif": 1,
+      "name": "c-di-GMP-I",
+      "acc": "RF01051",
+      "M": 270,
+      "CLEN": 87,
+      "W": 137
+    }
+  ],
+  "cm_file": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_i_dev/pilot_i_20.cm",
+  "cm_sha256": "d563560bd4777212c750f0cc8dadc249479381ca8995ff52087e9b61c0b41253",
+  "fasta_file": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/pilot_i_dev/dev_target_25mb.fa",
+  "fasta_bytes": 26214529,
+  "fasta_seqs": 99389,
+  "fasta_sha256": "1b63164c88db25ab3a2c63732cb8587e6df04ff813ba288411109260f4e2012d"
+}
