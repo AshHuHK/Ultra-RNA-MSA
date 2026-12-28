@@ -1,0 +1,410 @@
+{
+  "split": "DEV_ONLY_FROZEN",
+  "n_queries": 15,
+  "excluded_rfam_accs_for_heldout": [
+    "RF00005",
+    "RF00023",
+    "RF00026",
+    "RF00177",
+    "RF00386",
+    "RF00661",
+    "RF01084",
+    "RF01085",
+    "RF01850",
+    "RF01852",
+    "RF01959",
+    "RF01960",
+    "RF02223",
+    "RF02542",
+    "RF03560",
+    "RF03684",
+    "RF03694",
+    "RF04091"
+  ],
+  "queries": {
+    "r_b301_450_01": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_01.fa",
+      "length": 358,
+      "seq_sha256": "ddfc8110fe536494c4f1dc1800d36045366ace8d76ff7956f0ddf0b9d208f963",
+      "rfam_hits": [],
+      "primary_family": "UNANNOTATED_r_b301_450_01"
+    },
+    "r_b301_450_02": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_02.fa",
+      "length": 439,
+      "seq_sha256": "a005994a4ce65b03bd0c9c0eb4fed269cd9084bd9f2b016581634f85a13809a1",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 1.6e-135
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 2.2e-75
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 7.5e-50
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 2.2e-31
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_b301_450_03": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_03.fa",
+      "length": 325,
+      "seq_sha256": "eef3f5c8724d018d71f831528c481baf4f0ccb7ca69e1590b35a17362bdf6aea",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 1.5e-91
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 3.4e-37
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 1.6e-36
+        },
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 7.7e-32
+        }
+      ],
+      "primary_family": "RF01960"
+    },
+    "r_b301_450_04": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_b301_450_04.fa",
+      "length": 411,
+      "seq_sha256": "e579de0cb12454e22b37c3ecbd92aa11364ceb6371a1bea07296ffd10fdf98fd",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 1.6e-118
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 1.6e-76
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 2.8e-59
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 1.4e-57
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_gt450_01": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_01.fa",
+      "length": 504,
+      "seq_sha256": "f08944b711b60b6bbc28574e480b955c5671939ae788e207b6b979581c339fd6",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 8.8e-146
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 6.6e-76
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 1.6e-56
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 7.9e-42
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_gt450_02": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_02.fa",
+      "length": 497,
+      "seq_sha256": "1019d60630beec84cab675d0ea5b32a7078926f864a0bab467f6d788b776f658",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 4.4e-138
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 1.2e-67
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 8.7e-53
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 2.6e-39
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_gt450_03": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_03.fa",
+      "length": 558,
+      "seq_sha256": "453db859f8f59df5e2af60196f81a524a1323b2620bc0faebc7d8c98fdd3e539",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 2.6e-157
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 2.5e-91
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 8.3e-49
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 2e-20
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_gt450_04": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_gt450_04.fa",
+      "length": 575,
+      "seq_sha256": "1dc82b3bc08b4f7503bf52e066a2c794717a6638cc61c255dc35871a3fff2419",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 1.7e-169
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 1.4e-94
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 3.5e-65
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 2e-37
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_le300_01": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_01.fa",
+      "length": 86,
+      "seq_sha256": "7a81663de4d2529f361b28a979b048f63a5f9e0b23fe0bc8a5a389a070b98198",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00005",
+          "rfam_name": "tRNA",
+          "evalue": 1.2e-13
+        },
+        {
+          "rfam_acc": "RF01852",
+          "rfam_name": "tRNA-Sec",
+          "evalue": 3.4e-05
+        },
+        {
+          "rfam_acc": "RF00023",
+          "rfam_name": "tmRNA",
+          "evalue": 0.00026
+        },
+        {
+          "rfam_acc": "RF02223",
+          "rfam_name": "sX4",
+          "evalue": 0.0003
+        },
+        {
+          "rfam_acc": "RF01850",
+          "rfam_name": "beta_tmRNA",
+          "evalue": 0.0018
+        }
+      ],
+      "primary_family": "RF00005"
+    },
+    "r_le300_02": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_02.fa",
+      "length": 253,
+      "seq_sha256": "50e5a7b9d2f3a6a86528187de62be391732a77be80b4bed4368e0ae6e0c0944a",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 1.1e-67
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 1.1e-41
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 1.3e-27
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 1.5e-12
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "r_le300_03": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_03.fa",
+      "length": 108,
+      "seq_sha256": "f55c4fc1af4b76ad6247893086c1fad2758e0c56d03ae3abcdd50f7e15293910",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00026",
+          "rfam_name": "U6",
+          "evalue": 1.2e-18
+        }
+      ],
+      "primary_family": "RF00026"
+    },
+    "r_le300_04": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/p01/panels/pilot_r_dev/queries/r_le300_04.fa",
+      "length": 253,
+      "seq_sha256": "f2e02a896dadf7df8d68145e2bd158aedf42ac8f746dbede310940d49ba5a254",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00177",
+          "rfam_name": "SSU_rRNA_bacteria",
+          "evalue": 2.4e-70
+        },
+        {
+          "rfam_acc": "RF01959",
+          "rfam_name": "SSU_rRNA_archaea",
+          "evalue": 2.5e-44
+        },
+        {
+          "rfam_acc": "RF02542",
+          "rfam_name": "SSU_rRNA_microsporidia",
+          "evalue": 6.1e-24
+        },
+        {
+          "rfam_acc": "RF01960",
+          "rfam_name": "SSU_rRNA_eukarya",
+          "evalue": 8.4e-12
+        }
+      ],
+      "primary_family": "RF00177"
+    },
+    "8fcs": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/protenix_consumption_gate/msas/8fcs.fa",
+      "length": 71,
+      "seq_sha256": "028ddf57aa8e21ab9db096bb02474d096990a4a6dbe6ea9c3fa6a155ab0b2d53",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00661",
+          "rfam_name": "mir-31",
+          "evalue": 2.7e-16
+        },
+        {
+          "rfam_acc": "RF00661",
+          "rfam_name": "mir-31",
+          "evalue": 1.7e-10
+        },
+        {
+          "rfam_acc": "RF04091",
+          "rfam_name": "mir-72",
+          "evalue": 7e-07
+        },
+        {
+          "rfam_acc": "RF04091",
+          "rfam_name": "mir-72",
+          "evalue": 8.5e-05
+        },
+        {
+          "rfam_acc": "RF03684",
+          "rfam_name": "mir-1990",
+          "evalue": 0.0011
+        },
+        {
+          "rfam_acc": "RF03694",
+          "rfam_name": "mir-266",
+          "evalue": 0.0021
+        },
+        {
+          "rfam_acc": "RF03560",
+          "rfam_name": "mir-3926",
+          "evalue": 0.0064
+        }
+      ],
+      "primary_family": "RF00661"
+    },
+    "8s95": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/protenix_consumption_gate/msas/8s95.fa",
+      "length": 146,
+      "seq_sha256": "4366405608a4807ff13713185a2c13a3c15574db541c9fcb41c86c54902e0740",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF00386",
+          "rfam_name": "Entero_5_CRE",
+          "evalue": 6.2e-20
+        },
+        {
+          "rfam_acc": "RF00005",
+          "rfam_name": "tRNA",
+          "evalue": 4.8e-10
+        }
+      ],
+      "primary_family": "RF00386"
+    },
+    "7sam": {
+      "source_path": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/protenix_consumption_gate/msas/7sam.fa",
+      "length": 169,
+      "seq_sha256": "a37bdbef25fbe06bdd491a07b0de3218ff3054b37d65f66ce25a007c25cbd680",
+      "rfam_hits": [
+        {
+          "rfam_acc": "RF01084",
+          "rfam_name": "TLS-PK3",
+          "evalue": 1.3e-29
+        },
+        {
+          "rfam_acc": "RF01085",
+          "rfam_name": "TLS-PK4",
+          "evalue": 7.6e-08
+        }
+      ],
+      "primary_family": "RF01084"
+    }
+  }
+}

@@ -31,8 +31,20 @@ class ToolPaths:
             "ULTRA_RMSA_RIBOSEEK",
             _first_existing(
                 [
+                    "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/riboseek_b33c5c3/build_h800/src/riboseek",
                     "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/3078-linziqian/visiting/data/tools/riboseek/bin/riboseek",
                     shutil.which("riboseek") or "",
+                ]
+            ),
+        )
+    )
+    fast_resdb2a3m_bin: str = field(
+        default_factory=lambda: os.environ.get(
+            "ULTRA_RMSA_FAST_RESDB2A3M",
+            _first_existing(
+                [
+                    "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/fast_resdb2a3m",
+                    shutil.which("fast_resdb2a3m") or "",
                 ]
             ),
         )
@@ -119,6 +131,7 @@ class DatabaseConfig:
 
     # Fast clustered Riboseek GPU database + representative FASTA (+ .ssi index)
     gpu_target_db: str = ""
+    gpu_target_split_db: str = ""  # Optional pre-split padded GPU DB for patched riboseek b33c5c3 --target-split-db
     rep_fasta: str = ""
 
 
@@ -157,6 +170,10 @@ class FastConfig:
     cpu: int = 24
     use_gpu: bool = True
     gpu_server: bool = False
+    gpu_server_namespace: str = ""
+    gpu_sw: bool = False
+    use_fast_exporter: bool = True  # Use O(1) binidx fast_resdb2a3m when targetDB.binidx exists
+    export_mode: str = "dedup"  # "dedup" (best hit per target) or "all" (result2msa multi-interval parity)
     max_seqs: int = 5000
     evalue: str = "1e-3"
     sensitivity: str = "default"  # "default" (5000, 1e-3) or "loose" (10000, 10)
@@ -185,3 +202,4 @@ class AutoConfig:
     retry_loose_before_strict: bool = True
     fallback_on_empty_strict_db: bool = False
     allow_overwrite: bool = False
+    versioned_publish: bool = False

@@ -92,15 +92,13 @@ def stop_gpuserver(proc, lf, shm_hash):
             p.unlink(missing_ok=True)
 
 
-_DNA_RC = str.maketrans("ACGTUacgtuRYSWKMBDHVryswkmbdhv", "TGCAAtgcaaYRSWMKVHDByrswmkvhdb")
-
-
-def revcomp_iupac(s: str) -> str:
-    return s.translate(_DNA_RC)[::-1]
+import sys
+sys.path.insert(0, str(BASE / "ultra-rna-msa"))
+from ultra_rmsa.utils import resolve_relative_strand, revcomp_iupac
 
 
 def build_a3m_from_tsv(tsv_path: Path, q_seqs: dict[str, str], out_dir: Path) -> tuple[float, dict]:
-    """Build per-query insertion-preserving A3M with exact reverse-strand recovery + DNA/RNA fastNf."""
+    """Build per-query insertion-preserving A3M with exact 4-strand orientation + DNA/RNA fastNf."""
     t0 = time.perf_counter()
     by_q: dict[str, list[tuple]] = {k: [] for k in q_seqs}
     for ln in tsv_path.read_text().splitlines():
@@ -131,17 +129,14 @@ def build_a3m_from_tsv(tsv_path: Path, q_seqs: dict[str, str], out_dir: Path) ->
             if tgt in seen_t:
                 continue
             seen_t.add(tgt)
-            rel_rev = False
+            # Determine exact relative strand via shared production rule BEFORE swapping endpoints!
+            rel_rev = resolve_relative_strand(qs, qe, ts, te)
             if qs > qe:
-                # Reverse-complement BOTH gapped strings and swap BOTH endpoint pairs!
-                qaln = revcomp_iupac(qaln)
-                taln = revcomp_iupac(taln)
+                qaln = revcomp_iupac(qaln, rna=False)
+                taln = revcomp_iupac(taln, rna=False)
                 qs, qe = qe, qs
                 ts, te = te, ts
-                rel_rev = True
                 rev_recovered += 1
-            elif ts > te:
-                rel_rev = True
             a3m_buf = ["-"] * (qs - 1)
             afa_buf = ["-"] * (qs - 1)
             afa_dna_buf = ["-"] * (qs - 1)

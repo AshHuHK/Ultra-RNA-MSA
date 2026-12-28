@@ -377,66 +377,114 @@ def run_fast(
         ]
         if cfg.use_gpu:
             search_cmd += ["--gpu", "1"]
+        if dbs.gpu_target_split_db:
+            search_cmd += ["--target-split-db", dbs.gpu_target_split_db]
         if cfg.gpu_server:
             search_cmd += ["--gpu-server", "1"]
+            if cfg.gpu_server_namespace:
+                search_cmd += ["--gpu-server-namespace", cfg.gpu_server_namespace]
+        if cfg.gpu_sw:
+            search_cmd += ["--gpu-sw", "1"]
         subprocess.run(search_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, check=True)
         timings["riboseek_search_s"] = round(time.monotonic() - ts0, 3)
-
-        tm0 = time.monotonic()
-        hits_tsv = wdir / "hits.tsv"
-        subprocess.run(
-            [
-                tools.riboseek_bin,
-                "convertalis",
-                str(qdb),
-                dbs.gpu_target_db,
-                str(aln),
-                str(hits_tsv),
-                "--format-output",
-                "query,target,fident,alnlen,evalue,bits,qstart,qend,tstart,tend",
-                "--threads",
-                str(cfg.cpu),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=env,
-            check=True,
-        )
-        hits = _parse_hits_tsv(hits_tsv, q_name)
-
-        # Also unpack direct A3M (fast: ~0.25s) so fallback/none mode has real insertions
-        subprocess.run(
-            [
-                tools.riboseek_bin,
-                "result2msa",
-                str(qdb),
-                dbs.gpu_target_db,
-                str(aln),
-                str(msa_db),
-                "--msa-format-mode",
-                "6",
-                "--threads",
-                str(cfg.cpu),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=env,
-            check=True,
-        )
-        subprocess.run(
-            [tools.riboseek_bin, "unpackdb", str(msa_db), str(a3m_dir), "--unpack-suffix", ".a3m", "--unpack-name-mode", "1"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=env,
-            check=True,
-        )
-        timings["riboseek_convert_s"] = round(time.monotonic() - tm0, 3)
 
         out_afa = Path(f"{prefix}.afa")
         out_a3m = Path(f"{prefix}.a3m")
         ss_meta: Dict[str, object] = {}
 
-        if cfg.refine == "none" or not hits or not dbs.rep_fasta:
+        # Fast path: when refine == "none" and O(1) binidx + fast_resdb2a3m exist,
+        # bypass BOTH convertalis and result2msa completely (~100x faster post-processing)!
+        use_fast_exp = (
+            cfg.refine == "none"
+            and cfg.use_fast_exporter
+            and bool(tools.fast_resdb2a3m_bin)
+            and Path(tools.fast_resdb2a3m_bin).exists()
+            and Path(f"{dbs.gpu_target_db}.binidx").exists()
+            and Path(f"{dbs.gpu_target_db}_h.binidx").exists()
+        )
+
+        if use_fast_exp:
+            tm0 = time.monotonic()
+            exp_dir = wdir / "fast_exp"
+            exp_dir.mkdir(exist_ok=True)
+            subprocess.run(
+                [
+                    tools.fast_resdb2a3m_bin,
+                    "export",
+                    str(qdb),
+                    dbs.gpu_target_db,
+                    str(aln),
+                    str(exp_dir),
+                    "--mode",
+                    cfg.export_mode,
+                    "--also-dna-afa",
+                    "--threads",
+                    str(min(cfg.cpu, 16)),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=True,
+            )
+            shutil.copy2(exp_dir / f"{q_name}.a3m", out_a3m)
+            shutil.copy2(exp_dir / f"{q_name}.afa", out_afa)
+            timings["fast_export_s"] = round(time.monotonic() - tm0, 3)
+            hits = []
+            refined_n = max(0, len(parse_fasta(out_afa)) - 1)
+        else:
+            tm0 = time.monotonic()
+            hits_tsv = wdir / "hits.tsv"
+            subprocess.run(
+                [
+                    tools.riboseek_bin,
+                    "convertalis",
+                    str(qdb),
+                    dbs.gpu_target_db,
+                    str(aln),
+                    str(hits_tsv),
+                    "--format-output",
+                    "query,target,fident,alnlen,evalue,bits,qstart,qend,tstart,tend",
+                    "--threads",
+                    str(cfg.cpu),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                check=True,
+            )
+            hits = _parse_hits_tsv(hits_tsv, q_name)
+
+            # Also unpack direct A3M (fast: ~0.25s) so fallback/none mode has real insertions
+            subprocess.run(
+                [
+                    tools.riboseek_bin,
+                    "result2msa",
+                    str(qdb),
+                    dbs.gpu_target_db,
+                    str(aln),
+                    str(msa_db),
+                    "--msa-format-mode",
+                    "6",
+                    "--threads",
+                    str(cfg.cpu),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                check=True,
+            )
+            subprocess.run(
+                [tools.riboseek_bin, "unpackdb", str(msa_db), str(a3m_dir), "--unpack-suffix", ".a3m", "--unpack-name-mode", "1"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                check=True,
+            )
+            timings["riboseek_convert_s"] = round(time.monotonic() - tm0, 3)
+
+        if use_fast_exp:
+            pass
+        elif cfg.refine == "none" or not hits or not dbs.rep_fasta:
             _, a3m_recs = _find_a3m_by_seq(a3m_dir, q_seq_rna)
             if not a3m_recs:
                 a3m_recs = [(q_name, q_seq_rna)]

@@ -396,18 +396,19 @@ class TestUltraRMSAUtils(unittest.TestCase):
                     tools=tools, output_prefix=nested_prefix,
                 )
                 self.assertEqual(r2["route"], "STRICT_CM_FALLBACK")
-                self.assertEqual(Path(f"{nested_prefix}.afa").read_text().splitlines()[0], ">strict_win")
-                # Stale fast .a3m MUST be gone!
-                self.assertFalse(Path(f"{nested_prefix}.a3m").exists())
-                # Contact paths MUST point to final_prefix (existing files), NEVER staging dir!
-                ct_txt = Path(f"{nested_prefix}.contact.txt").read_text()
+                v2 = ae.load_verified_release(nested_prefix)
+                self.assertEqual(v2["route"], "STRICT_CM_FALLBACK")
+                self.assertIn(".afa", v2["files_by_suffix"])
+                self.assertNotIn(".a3m", v2["files_by_suffix"])
+                self.assertEqual(Path(v2["files_by_suffix"][".afa"]).read_text().splitlines()[0], ">strict_win")
+                # Contact paths MUST point inside immutable release dir (existing files), NEVER staging dir!
+                ct_txt = Path(v2["files_by_suffix"][".contact.txt"]).read_text()
                 self.assertNotIn("_auto_", ct_txt)
-                self.assertIn(f"{nested_prefix}.b.afa.gz", ct_txt)
-                self.assertTrue(Path(f"{nested_prefix}.b.afa.gz").exists())
-                mf = json.loads(Path(f"{nested_prefix}.auto_manifest.json").read_text())
-                self.assertEqual(mf["route"], "STRICT_CM_FALLBACK")
+                self.assertIn(v2["files_by_suffix"][".b.afa.gz"], ct_txt)
+                self.assertTrue(Path(v2["files_by_suffix"][".b.afa.gz"]).exists())
 
-            # 4. Mid-publish failure (missing primary .afa) must leave live strict outputs untouched!
+            # 4. Mid-publish failure (missing primary .afa OR injected os.replace error) MUST leave
+            #    prior committed release 100% intact and SHA-256 verified!
             def stub_broken_fast(query_fasta, dbs_arg, cfg, tools, output_prefix):
                 Path(f"{output_prefix}.a3m").write_text(">broken_only_a3m\nACGUACGUACGU\n")
                 return {"fastNf": 99.0, "afa_path": f"{output_prefix}.afa", "a3m_path": f"{output_prefix}.a3m"}
@@ -419,12 +420,25 @@ class TestUltraRMSAUtils(unittest.TestCase):
                         cfg=ae.AutoConfig(allow_overwrite=True),
                         tools=tools, output_prefix=nested_prefix,
                     )
-                # Prior strict .afa and .cm remain 100% intact, broken .a3m NOT published!
-                self.assertEqual(Path(f"{nested_prefix}.afa").read_text().splitlines()[0], ">strict_win")
-                self.assertTrue(Path(f"{nested_prefix}.cm").exists())
-                self.assertFalse(Path(f"{nested_prefix}.a3m").exists())
+                v_after_broken = ae.load_verified_release(nested_prefix)
+                self.assertEqual(v_after_broken["release_id"], v2["release_id"])
+                self.assertEqual(v_after_broken["route"], "STRICT_CM_FALLBACK")
 
-            # 5. Reverse switch strict -> fast removes stale strict .cm / .contact.txt / .a.afa.gz!
+            # Inject os.replace failure right at the single pointer commit point (Codex §39 s39_auto.py gate!)
+            with patch.object(ae, "run_fast", stub_fast_hit), patch("ultra_rmsa.auto_engine.os.replace", side_effect=OSError("injected disk error")):
+                with self.assertRaises(OSError):
+                    ae.run_auto(
+                        q, dbs,
+                        cfg=ae.AutoConfig(allow_overwrite=True),
+                        tools=tools, output_prefix=nested_prefix,
+                    )
+                v_after_fault = ae.load_verified_release(nested_prefix)
+                self.assertEqual(v_after_fault["release_id"], v2["release_id"])
+                self.assertEqual(v_after_fault["route"], "STRICT_CM_FALLBACK")
+                self.assertEqual(Path(v_after_fault["files_by_suffix"][".afa"]).read_text().splitlines()[0], ">strict_win")
+
+            # 5. Reverse switch strict -> fast commits new immutable release; prior release dir stays
+            #    intact for slow concurrent readers while pointer serves ONLY new fast files!
             with patch.object(ae, "run_fast", stub_fast_hit):
                 r3 = ae.run_auto(
                     q, dbs,
@@ -432,10 +446,154 @@ class TestUltraRMSAUtils(unittest.TestCase):
                     tools=tools, output_prefix=nested_prefix,
                 )
                 self.assertEqual(r3["route"], "FAST_DEFAULT_HIT")
-                self.assertTrue(Path(f"{nested_prefix}.a3m").exists())
-                self.assertFalse(Path(f"{nested_prefix}.cm").exists())
-                self.assertFalse(Path(f"{nested_prefix}.contact.txt").exists())
-                self.assertFalse(Path(f"{nested_prefix}.a.afa.gz").exists())
+                v3 = ae.load_verified_release(nested_prefix)
+                self.assertEqual(v3["route"], "FAST_DEFAULT_HIT")
+                self.assertIn(".a3m", v3["files_by_suffix"])
+                self.assertNotIn(".cm", v3["files_by_suffix"])
+                self.assertNotIn(".contact.txt", v3["files_by_suffix"])
+                # Slow reader bound to v2 can STILL read its immutable snapshot safely!
+                self.assertTrue(Path(v2["files_by_suffix"][".afa"]).exists())
+                self.assertTrue(Path(v2["manifest_path"]).exists())
+
+            # 6. Two consecutive generations (V0 -> V1 -> V2): slow reader holding V0 survives both commits!
+            v_gen_prefix = d / "gen_test" / "out"
+            with patch.object(ae, "run_fast", stub_fast_hit):
+                ae.run_auto(q, dbs, cfg=ae.AutoConfig(versioned_publish=True), tools=tools, output_prefix=v_gen_prefix)
+                v0 = ae.load_verified_release(v_gen_prefix)
+                ae.run_auto(q, dbs, cfg=ae.AutoConfig(versioned_publish=True), tools=tools, output_prefix=v_gen_prefix)
+                ae.run_auto(q, dbs, cfg=ae.AutoConfig(versioned_publish=True), tools=tools, output_prefix=v_gen_prefix)
+                v2_gen = ae.load_verified_release(v_gen_prefix)
+                self.assertNotEqual(v0["release_id"], v2_gen["release_id"])
+                # Slow reader bound to V0 still sees intact V0 files!
+                self.assertTrue(Path(v0["files_by_suffix"][".afa"]).exists())
+                self.assertEqual(Path(v0["files_by_suffix"][".afa"]).read_text().splitlines()[0], ">fast_win")
+
+            # 7. Post-replace parent-dir fsync failure: MUST NOT delete newly committed release!
+            real_fsync_dir = ae._fsync_dir
+            fsync_calls = {"n": 0}
+            def fail_last_fsync(p):
+                fsync_calls["n"] += 1
+                if p == v_gen_prefix.parent:
+                    raise OSError("post-replace parent fsync error")
+                return real_fsync_dir(p)
+
+            with patch.object(ae, "run_fast", stub_fast_hit), patch.object(ae, "_fsync_dir", side_effect=fail_last_fsync):
+                with self.assertRaises(RuntimeError) as ctx:
+                    ae.run_auto(q, dbs, cfg=ae.AutoConfig(versioned_publish=True), tools=tools, output_prefix=v_gen_prefix)
+                self.assertIn("Do NOT assume rollback", str(ctx.exception))
+                # Pointer points to new committed release AND its directory was NOT deleted!
+                v_post = ae.load_verified_release(v_gen_prefix)
+                self.assertNotEqual(v_post["release_id"], v2_gen["release_id"])
+
+            # 8. Tampered cross-generation release_id in manifest rejected by load_verified_release!
+            man_p = Path(v_post["manifest_path"])
+            tampered = json.loads(man_p.read_text())
+            tampered["release_id"] = "r_forged_wrong_gen"
+            man_p.write_text(json.dumps(tampered))
+            with self.assertRaises(ValueError):
+                ae.load_verified_release(v_gen_prefix)
+
+    def test_p2_fast_resdb2a3m_parity_and_guards(self):
+        import os, struct, subprocess
+
+        tools = ToolPaths()
+        if not tools.fast_resdb2a3m_bin or not Path(tools.fast_resdb2a3m_bin).exists():
+            self.skipTest("fast_resdb2a3m binary not present")
+        if not tools.riboseek_bin or not Path(tools.riboseek_bin).exists():
+            self.skipTest("riboseek binary not present")
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            qfa = d / "q.fa"
+            tfa = d / "t.fa"
+            qfa.write_text(">q1\nGCTAGCTAGCATCGATCGATCGTAGCTAGCATCGATCGATCG\n>q_orphan\nCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\n")
+            tfa.write_text(
+                ">t_fwd_delq\nTTTTTGCTAGCTAGCATCGAAACCGATCGATCGTAGCTAGCATCGATCGATCGAAAAA\n"
+                ">t_fwd_delt\nTTTTTGCTAGCTAGCATCGATCGTAGCTAGCATCGATCGATCGAAAAA\n"
+                ">t_rev_both\nAAAAACGATCGATCGATGCTAGCTACGATCGATCGGGTTTTCGATGCTAGCTAGCTTTTT\n"
+            )
+            subprocess.run([tools.riboseek_bin, "createdb", str(qfa), str(d / "qdb"), "--dbtype", "2"], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([tools.riboseek_bin, "createdb", str(tfa), str(d / "tdb"), "--dbtype", "2"], check=True, stdout=subprocess.DEVNULL)
+            env = os.environ.copy()
+            env["MMSEQS_FORCE_MERGE"] = "1"
+            subprocess.run(
+                [tools.riboseek_bin, "search", str(d / "qdb"), str(d / "tdb"), str(d / "res"), str(d / "stmp"), "-a", "1", "-e", "10", "--threads", "4"],
+                check=True, env=env, stdout=subprocess.DEVNULL,
+            )
+            subprocess.run(
+                [tools.riboseek_bin, "result2msa", str(d / "qdb"), str(d / "tdb"), str(d / "res"), str(d / "msa"), "--msa-format-mode", "6", "--threads", "4"],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+            subprocess.run(
+                [tools.riboseek_bin, "unpackdb", str(d / "msa"), str(d / "msa_dir"), "--unpack-suffix", ".a3m", "--unpack-name-mode", "1"],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+            subprocess.run([tools.fast_resdb2a3m_bin, "build-index", str(d / "tdb")], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "qdb"), str(d / "tdb"), str(d / "res"), str(d / "exp"), "--mode", "all", "--also-dna-afa", "--verify-sha"],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+            nat_q1 = [s for _, s in parse_fasta(d / "msa_dir" / "0.a3m")]
+            exp_q1 = [s for _, s in parse_fasta(d / "exp" / "q1.a3m")]
+            self.assertEqual(exp_q1, nat_q1)
+            self.assertEqual(len(parse_fasta(d / "exp" / "q_orphan.a3m")), 1)
+
+            # Codex §41 asymmetric 4-orientation CIGAR ('1M1I1M2D2M') + ALL 10 malformed CIGAR negative cases!
+            q4 = d / "q4.fa"
+            t4 = d / "t4.fa"
+            q4.write_text(">q4\nACGTACGT\n")
+            t4.write_text(">t4\nARYGKT\n")
+            subprocess.run([tools.riboseek_bin, "createdb", str(q4), str(d / "q4db"), "--dbtype", "2"], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([tools.riboseek_bin, "createdb", str(t4), str(d / "t4db"), "--dbtype", "2"], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([tools.fast_resdb2a3m_bin, "build-index", str(d / "t4db")], check=True, stdout=subprocess.DEVNULL)
+            # Expected A3M rows verified by Codex §41 s41_checks.py!
+            expected_4 = [
+                ((1, 5, 0, 5), "-A-RygKU--"),
+                ((1, 5, 5, 0), "-A-McrYU--"),
+                ((5, 1, 0, 5), "-AMcrY-U--"),
+                ((5, 1, 5, 0), "-ARygK-U--"),
+            ]
+            res4_lines = []
+            for (x, y, u, v), _ in expected_4:
+                res4_lines.append(f"0\t20\t0.8\t1e-5\t{x}\t{y}\t8\t{u}\t{v}\t6\t{x}\t{y}\t0\t1\t1M1I1M2D2M\n")
+            res4_bytes = ("".join(res4_lines) + "\0").encode()
+            (d / "res4").write_bytes(res4_bytes)
+            (d / "res4.index").write_text(f"0\t0\t{len(res4_bytes)}\n")
+            (d / "res4.dbtype").write_bytes(struct.pack("<I", 5))
+            subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q4db"), str(d / "t4db"), str(d / "res4"), str(d / "exp4"), "--mode", "all"],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+            got_4 = [s for _, s in parse_fasta(d / "exp4" / "q4.a3m")][1:]
+            self.assertEqual(got_4, [exp for _, exp in expected_4])
+
+            # All 10 Codex §41 malformed CIGAR strings MUST fail non-zero!
+            bad_cigars = ["", "5M", "0M", "5MQ", "-1M", "1M1I1M2D2M1", "1M1I1M2D1M", "1M1I1M2D0M", "5M4294967296D", "1M1D1M2I2M"]
+            for idx_b, bc in enumerate(bad_cigars):
+                rb = f"0\t20\t0.8\t1e-5\t1\t5\t8\t0\t5\t6\t1\t5\t0\t1\t{bc}\n\0".encode()
+                (d / f"rb{idx_b}").write_bytes(rb)
+                (d / f"rb{idx_b}.index").write_text(f"0\t0\t{len(rb)}\n")
+                (d / f"rb{idx_b}.dbtype").write_bytes(struct.pack("<I", 5))
+                pb = subprocess.run(
+                    [tools.fast_resdb2a3m_bin, "export", str(d / "q4db"), str(d / "t4db"), str(d / f"rb{idx_b}"), str(d / f"eb{idx_b}"), "--mode", "all"],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(pb.returncode, 0, f"Malformed CIGAR '{bc}' unexpectedly succeeded!")
+
+            # GPU-padded dbtype (0x00480001) MUST be rejected by build-index!
+            (d / "t4db.dbtype").write_bytes(struct.pack("<I", 0x00480001))
+            p_gpu = subprocess.run([tools.fast_resdb2a3m_bin, "build-index", str(d / "t4db")], capture_output=True, text=True)
+            self.assertNotEqual(p_gpu.returncode, 0)
+            self.assertIn("GPU-padded", p_gpu.stderr)
+
+            # Stale binidx rejected non-zero
+            os.utime(d / "tdb.index", (1700000000, 1700000000))
+            p_st = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "qdb"), str(d / "tdb"), str(d / "res"), str(d / "exp2")],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_st.returncode, 0)
+            self.assertIn("Stale binidx", p_st.stderr)
 
 
 if __name__ == "__main__":

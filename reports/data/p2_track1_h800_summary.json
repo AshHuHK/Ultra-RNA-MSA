@@ -1,0 +1,1005 @@
+{
+  "fastnf_bin_sha256": "6c6fe6343fb08d1b641fbbdc0beb7361221d15904dac6d6b0bf34531f76d053b",
+  "fast_resdb2a3m_sha256": "2139bb23154fb7d6cf78242381026cbcc4e2700da2be740f281aceeff544126a",
+  "riboseek_sha256": "82d221d04c724852b17acc4c6d9e8fae8cd3487120563f0c8b92fd465bfd6675",
+  "exp_a1_same_resdb_exporters": {
+    "resdb_snapshot_sha256": "9e9a413e83188e08117505b2c63d4609fed27259fc47a431b494ea3a3169e951",
+    "methods": {
+      "convert_short10": {
+        "raw_trials": [
+          {
+            "round": 0,
+            "wall_s": 1.3847
+          },
+          {
+            "round": 1,
+            "wall_s": 1.2768
+          },
+          {
+            "round": 2,
+            "wall_s": 1.1993
+          }
+        ],
+        "median_s": 1.2768,
+        "min_s": 1.1993,
+        "max_s": 1.3847
+      },
+      "native_direct_r2m_unpack": {
+        "raw_trials": [
+          {
+            "round": 0,
+            "result2msa_s": 11.6333,
+            "unpack_s": 0.0313,
+            "wall_s": 11.6646
+          },
+          {
+            "round": 1,
+            "result2msa_s": 5.8754,
+            "unpack_s": 0.0312,
+            "wall_s": 5.9066
+          },
+          {
+            "round": 2,
+            "result2msa_s": 10.8541,
+            "unpack_s": 0.0379,
+            "wall_s": 10.892
+          }
+        ],
+        "median_s": 10.892,
+        "min_s": 5.9066,
+        "max_s": 11.6646
+      },
+      "convert_long12": {
+        "raw_trials": [
+          {
+            "round": 0,
+            "wall_s": 25.3314
+          },
+          {
+            "round": 1,
+            "wall_s": 7.445
+          },
+          {
+            "round": 2,
+            "wall_s": 5.9523
+          }
+        ],
+        "median_s": 7.445,
+        "min_s": 5.9523,
+        "max_s": 25.3314
+      },
+      "fast_exp_all_nosort": {
+        "raw_trials": [
+          {
+            "round": 0,
+            "wall_s": 2.5603,
+            "cpp_wall_s": 2.5467,
+            "logical_slice_mb": 4.782,
+            "proc_rchar_mb": 6.36,
+            "proc_read_bytes_mb": 4539.277,
+            "ru_minflt": 33846,
+            "ru_majflt": 134
+          },
+          {
+            "round": 1,
+            "wall_s": 0.1688,
+            "cpp_wall_s": 0.1577,
+            "logical_slice_mb": 4.782,
+            "proc_rchar_mb": 6.36,
+            "proc_read_bytes_mb": 0.0,
+            "ru_minflt": 29141,
+            "ru_majflt": 0
+          },
+          {
+            "round": 2,
+            "wall_s": 0.1261,
+            "cpp_wall_s": 0.1154,
+            "logical_slice_mb": 4.782,
+            "proc_rchar_mb": 6.36,
+            "proc_read_bytes_mb": 0.496,
+            "ru_minflt": 29145,
+            "ru_majflt": 8
+          }
+        ],
+        "median_s": 0.1688,
+        "min_s": 0.1261,
+        "max_s": 2.5603
+      },
+      "fast_exp_all_sorted": {
+        "raw_trials": [
+          {
+            "round": 0,
+            "wall_s": 0.3868,
+            "cpp_wall_s": 0.3633,
+            "logical_slice_mb": 4.782,
+            "proc_rchar_mb": 6.36,
+            "proc_read_bytes_mb": 68.227,
+            "ru_minflt": 29125,
+            "ru_majflt": 5
+          },
+          {
+            "round": 1,
+            "wall_s": 0.1523,
+            "cpp_wall_s": 0.1415,
+            "logical_slice_mb": 4.782,
+            "proc_rchar_mb": 6.36,
+            "proc_read_bytes_mb": 0.0,
+            "ru_minflt": 29163,
+            "ru_majflt": 4
+          },
+          {
+            "round": 2,
+            "wall_s": 0.1524,
+            "cpp_wall_s": 0.1399,
+            "logical_slice_mb": 4.782,
+            "proc_rchar_mb": 6.36,
+            "proc_read_bytes_mb": 0.0,
+            "ru_minflt": 29151,
+            "ru_majflt": 9
+          }
+        ],
+        "median_s": 0.1524,
+        "min_s": 0.1523,
+        "max_s": 0.3868
+      },
+      "fast_exp_dedup_sorted": {
+        "raw_trials": [
+          {
+            "round": 0,
+            "wall_s": 0.1482,
+            "cpp_wall_s": 0.1368,
+            "logical_slice_mb": 4.779,
+            "proc_rchar_mb": 6.357,
+            "proc_read_bytes_mb": 0.0,
+            "ru_minflt": 29557,
+            "ru_majflt": 1
+          },
+          {
+            "round": 1,
+            "wall_s": 0.1324,
+            "cpp_wall_s": 0.1215,
+            "logical_slice_mb": 4.779,
+            "proc_rchar_mb": 6.357,
+            "proc_read_bytes_mb": 0.0,
+            "ru_minflt": 29572,
+            "ru_majflt": 0
+          },
+          {
+            "round": 2,
+            "wall_s": 0.1379,
+            "cpp_wall_s": 0.1271,
+            "logical_slice_mb": 4.779,
+            "proc_rchar_mb": 6.357,
+            "proc_read_bytes_mb": 0.0,
+            "ru_minflt": 29576,
+            "ru_majflt": 0
+          }
+        ],
+        "median_s": 0.1379,
+        "min_s": 0.1324,
+        "max_s": 0.1482
+      }
+    },
+    "parity": {
+      "r_le300_01": {
+        "all_rows_vs_direct_folded_exact": "3179/3179",
+        "dedup_rows_vs_l12_full_iupac_exact": "3176/3176",
+        "dna_fastNf_text": "18.7965",
+        "fastNf_s": 0.0169
+      },
+      "r_b301_450_01": {
+        "all_rows_vs_direct_folded_exact": "2/2",
+        "dedup_rows_vs_l12_full_iupac_exact": "2/2",
+        "dna_fastNf_text": "0.0528516",
+        "fastNf_s": 0.0058
+      },
+      "r_gt450_01": {
+        "all_rows_vs_direct_folded_exact": "9996/9996",
+        "dedup_rows_vs_l12_full_iupac_exact": "9990/9990",
+        "dna_fastNf_text": "24.842",
+        "fastNf_s": 0.0598
+      }
+    }
+  },
+  "exp_a2_interleaved_e2e": {
+    "cold_noserver": {
+      "single_gt450_sw1": {
+        "n_queries": 1,
+        "gpu_sw": true,
+        "search_s": 35.687,
+        "fast_export_s": 1.1409,
+        "fastNf_s": 0.0604,
+        "e2e_s": 36.888,
+        "per_query_s": 36.888
+      },
+      "batch3_core_sw0": {
+        "n_queries": 3,
+        "gpu_sw": false,
+        "search_s": 30.189,
+        "fast_export_s": 0.6633,
+        "fastNf_s": 0.0787,
+        "e2e_s": 30.931,
+        "per_query_s": 10.31
+      },
+      "batch3_core_sw1": {
+        "n_queries": 3,
+        "gpu_sw": true,
+        "search_s": 29.693,
+        "fast_export_s": 0.1441,
+        "fastNf_s": 0.0744,
+        "e2e_s": 29.912,
+        "per_query_s": 9.971
+      },
+      "batch6_dev_sw0": {
+        "n_queries": 6,
+        "gpu_sw": false,
+        "search_s": 37.917,
+        "fast_export_s": 1.7159,
+        "fastNf_s": 0.2445,
+        "e2e_s": 39.877,
+        "per_query_s": 6.646
+      },
+      "batch6_dev_sw1": {
+        "n_queries": 6,
+        "gpu_sw": true,
+        "search_s": 41.082,
+        "fast_export_s": 2.5086,
+        "fastNf_s": 0.2347,
+        "e2e_s": 43.825,
+        "per_query_s": 7.304
+      },
+      "single_gt450_sw0": {
+        "n_queries": 1,
+        "gpu_sw": false,
+        "search_s": 26.75,
+        "fast_export_s": 0.1261,
+        "fastNf_s": 0.0524,
+        "e2e_s": 26.929,
+        "per_query_s": 26.929
+      }
+    },
+    "warm_gpuserver": {
+      "server_load_s": 10.837,
+      "server_vram_delta_mib": 18457,
+      "trials": {
+        "batch3_core_sw0": [
+          {
+            "round": 0,
+            "n_queries": 3,
+            "gpu_sw": false,
+            "search_s": 21.121,
+            "fast_export_s": 0.1569,
+            "fastNf_s": 0.0704,
+            "e2e_s": 21.348,
+            "per_query_s": 7.116
+          },
+          {
+            "round": 1,
+            "n_queries": 3,
+            "gpu_sw": false,
+            "search_s": 22.361,
+            "fast_export_s": 0.2254,
+            "fastNf_s": 0.0826,
+            "e2e_s": 22.669,
+            "per_query_s": 7.556
+          }
+        ],
+        "single_gt450_sw1": [
+          {
+            "round": 0,
+            "n_queries": 1,
+            "gpu_sw": true,
+            "search_s": 20.234,
+            "fast_export_s": 0.12,
+            "fastNf_s": 0.0432,
+            "e2e_s": 20.398,
+            "per_query_s": 20.398
+          },
+          {
+            "round": 1,
+            "n_queries": 1,
+            "gpu_sw": true,
+            "search_s": 23.329,
+            "fast_export_s": 0.7912,
+            "fastNf_s": 0.0617,
+            "e2e_s": 24.182,
+            "per_query_s": 24.182
+          }
+        ],
+        "batch6_dev_sw0": [
+          {
+            "round": 1,
+            "n_queries": 6,
+            "gpu_sw": false,
+            "search_s": 29.316,
+            "fast_export_s": 0.4547,
+            "fastNf_s": 0.2419,
+            "e2e_s": 30.013,
+            "per_query_s": 5.002
+          },
+          {
+            "round": 0,
+            "n_queries": 6,
+            "gpu_sw": false,
+            "search_s": 41.841,
+            "fast_export_s": 4.2913,
+            "fastNf_s": 0.248,
+            "e2e_s": 46.38,
+            "per_query_s": 7.73
+          }
+        ],
+        "single_gt450_sw0": [
+          {
+            "round": 1,
+            "n_queries": 1,
+            "gpu_sw": false,
+            "search_s": 30.451,
+            "fast_export_s": 1.1618,
+            "fastNf_s": 0.0608,
+            "e2e_s": 31.674,
+            "per_query_s": 31.674
+          },
+          {
+            "round": 0,
+            "n_queries": 1,
+            "gpu_sw": false,
+            "search_s": 20.304,
+            "fast_export_s": 0.1238,
+            "fastNf_s": 0.0556,
+            "e2e_s": 20.483,
+            "per_query_s": 20.483
+          }
+        ],
+        "batch6_dev_sw1": [
+          {
+            "round": 0,
+            "n_queries": 6,
+            "gpu_sw": true,
+            "search_s": 35.314,
+            "fast_export_s": 4.1497,
+            "fastNf_s": 0.2246,
+            "e2e_s": 39.688,
+            "per_query_s": 6.615
+          },
+          {
+            "round": 1,
+            "n_queries": 6,
+            "gpu_sw": true,
+            "search_s": 27.108,
+            "fast_export_s": 0.4045,
+            "fastNf_s": 0.247,
+            "e2e_s": 27.76,
+            "per_query_s": 4.627
+          }
+        ],
+        "batch3_core_sw1": [
+          {
+            "round": 0,
+            "n_queries": 3,
+            "gpu_sw": true,
+            "search_s": 20.328,
+            "fast_export_s": 0.2526,
+            "fastNf_s": 0.076,
+            "e2e_s": 20.656,
+            "per_query_s": 6.885
+          },
+          {
+            "round": 1,
+            "n_queries": 3,
+            "gpu_sw": true,
+            "search_s": 19.822,
+            "fast_export_s": 0.1846,
+            "fastNf_s": 0.0579,
+            "e2e_s": 20.064,
+            "per_query_s": 6.688
+          }
+        ]
+      }
+    }
+  },
+  "exp_b_k_saturation": {
+    "upstream_pitfall_note": "MMseqs2 splitsequence takes a no-op symlink shortcut when max(seq_len)<=max_seq_len, causing makepaddedseqdb length-resorting to scramble --target-split-db keys unless split headers (<int>\\t...) are verified!",
+    "synthetic_499_500_501_ties": {
+      "K_minus_1_499": {
+        "server_250_client_500": {
+          "returned_total": 250,
+          "hi_kept": 250,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_500_client_500": {
+          "returned_total": 499,
+          "hi_kept": 499,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_1000_client_500": {
+          "returned_total": 499,
+          "hi_kept": 499,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        }
+      },
+      "K_exact_500": {
+        "server_250_client_500": {
+          "returned_total": 250,
+          "hi_kept": 250,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_500_client_500": {
+          "returned_total": 500,
+          "hi_kept": 500,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_1000_client_500": {
+          "returned_total": 500,
+          "hi_kept": 500,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        }
+      },
+      "K_plus_1_501": {
+        "server_250_client_500": {
+          "returned_total": 250,
+          "hi_kept": 250,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_500_client_500": {
+          "returned_total": 500,
+          "hi_kept": 500,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_1000_client_500": {
+          "returned_total": 500,
+          "hi_kept": 500,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        }
+      },
+      "K_tie_495_plus_10": {
+        "server_250_client_500": {
+          "returned_total": 250,
+          "hi_kept": 250,
+          "tie_kept": 0,
+          "dec_kept": 0,
+          "first5_ties": []
+        },
+        "server_500_client_500": {
+          "returned_total": 500,
+          "hi_kept": 495,
+          "tie_kept": 5,
+          "dec_kept": 0,
+          "first5_ties": [
+            "TIE_0005",
+            "TIE_0006",
+            "TIE_0007",
+            "TIE_0008",
+            "TIE_0009"
+          ]
+        },
+        "server_1000_client_500": {
+          "returned_total": 500,
+          "hi_kept": 495,
+          "tie_kept": 5,
+          "dec_kept": 0,
+          "first5_ties": [
+            "TIE_0005",
+            "TIE_0006",
+            "TIE_0007",
+            "TIE_0008",
+            "TIE_0009"
+          ]
+        }
+      }
+    },
+    "af3_c90_gt450_saturated": {
+      "server_250_client_500": {
+        "server_K": 250,
+        "client_K": 500,
+        "unique_targets_returned": 500,
+        "dna_fastNf_text": "0.531785",
+        "search_s": 16.076,
+        "export_s": 1.1268,
+        "overlap_with_sk1000_ref": 500
+      },
+      "server_500_client_500": {
+        "server_K": 500,
+        "client_K": 500,
+        "unique_targets_returned": 1000,
+        "dna_fastNf_text": "2.15648",
+        "search_s": 15.765,
+        "export_s": 0.8708,
+        "overlap_with_sk1000_ref": 1000
+      },
+      "server_1000_client_500": {
+        "server_K": 1000,
+        "client_K": 500,
+        "unique_targets_returned": 1000,
+        "dna_fastNf_text": "2.15648",
+        "search_s": 16.66,
+        "export_s": 0.2179,
+        "overlap_with_sk1000_ref": 1000
+      }
+    }
+  },
+  "exp_c_dev15_calibration": {
+    "n_queries": 15,
+    "excluded_rfam_accs": [
+      "RF00005",
+      "RF00023",
+      "RF00026",
+      "RF00177",
+      "RF00386",
+      "RF00661",
+      "RF01084",
+      "RF01085",
+      "RF01850",
+      "RF01852",
+      "RF01959",
+      "RF01960",
+      "RF02223",
+      "RF02542",
+      "RF03560",
+      "RF03684",
+      "RF03694",
+      "RF04091"
+    ],
+    "arms": {
+      "fast_default": {
+        "batch15_search_s": 38.485,
+        "batch15_export_s": 6.0142,
+        "per_query": {
+          "r_b301_450_01": {
+            "family": "UNANNOTATED_r_b301_450_01",
+            "length": 358,
+            "afa_rows": 2,
+            "hits": 1,
+            "mean_q_cov": 1.0,
+            "dna_fastNf_text": "0.0528516",
+            "dna_fastNf": 0.0528516,
+            "rna_legacy_fastNf": 0.0528516
+          },
+          "r_b301_450_02": {
+            "family": "RF00177",
+            "length": 439,
+            "afa_rows": 9998,
+            "hits": 9997,
+            "mean_q_cov": 0.9052,
+            "dna_fastNf_text": "4.5793",
+            "dna_fastNf": 4.5793,
+            "rna_legacy_fastNf": 3.79377
+          },
+          "r_b301_450_03": {
+            "family": "RF01960",
+            "length": 325,
+            "afa_rows": 7438,
+            "hits": 7437,
+            "mean_q_cov": 0.8541,
+            "dna_fastNf_text": "6.53247",
+            "dna_fastNf": 6.53247,
+            "rna_legacy_fastNf": 4.96035
+          },
+          "r_b301_450_04": {
+            "family": "RF00177",
+            "length": 411,
+            "afa_rows": 9999,
+            "hits": 9998,
+            "mean_q_cov": 0.7922,
+            "dna_fastNf_text": "0.736389",
+            "dna_fastNf": 0.736389,
+            "rna_legacy_fastNf": 0.506035
+          },
+          "r_gt450_01": {
+            "family": "RF00177",
+            "length": 504,
+            "afa_rows": 9990,
+            "hits": 9989,
+            "mean_q_cov": 0.9162,
+            "dna_fastNf_text": "24.842",
+            "dna_fastNf": 24.842,
+            "rna_legacy_fastNf": 18.6389
+          },
+          "r_gt450_02": {
+            "family": "RF00177",
+            "length": 497,
+            "afa_rows": 9989,
+            "hits": 9988,
+            "mean_q_cov": 0.9314,
+            "dna_fastNf_text": "28.6371",
+            "dna_fastNf": 28.6371,
+            "rna_legacy_fastNf": 21.1964
+          },
+          "r_gt450_03": {
+            "family": "RF00177",
+            "length": 558,
+            "afa_rows": 9998,
+            "hits": 9997,
+            "mean_q_cov": 0.8441,
+            "dna_fastNf_text": "6.0371",
+            "dna_fastNf": 6.0371,
+            "rna_legacy_fastNf": 4.44414
+          },
+          "r_gt450_04": {
+            "family": "RF00177",
+            "length": 575,
+            "afa_rows": 9998,
+            "hits": 9997,
+            "mean_q_cov": 0.8161,
+            "dna_fastNf_text": "5.82521",
+            "dna_fastNf": 5.82521,
+            "rna_legacy_fastNf": 4.0271
+          },
+          "r_le300_01": {
+            "family": "RF00005",
+            "length": 86,
+            "afa_rows": 3176,
+            "hits": 3175,
+            "mean_q_cov": 0.9441,
+            "dna_fastNf_text": "18.7965",
+            "dna_fastNf": 18.7965,
+            "rna_legacy_fastNf": 15.2197
+          },
+          "r_le300_02": {
+            "family": "RF00177",
+            "length": 253,
+            "afa_rows": 9998,
+            "hits": 9997,
+            "mean_q_cov": 0.9899,
+            "dna_fastNf_text": "7.54521",
+            "dna_fastNf": 7.54521,
+            "rna_legacy_fastNf": 6.71364
+          },
+          "r_le300_03": {
+            "family": "RF00026",
+            "length": 108,
+            "afa_rows": 5752,
+            "hits": 5751,
+            "mean_q_cov": 0.962,
+            "dna_fastNf_text": "3.91003",
+            "dna_fastNf": 3.91003,
+            "rna_legacy_fastNf": 2.05685
+          },
+          "r_le300_04": {
+            "family": "RF00177",
+            "length": 253,
+            "afa_rows": 9997,
+            "hits": 9996,
+            "mean_q_cov": 0.9905,
+            "dna_fastNf_text": "6.43647",
+            "dna_fastNf": 6.43647,
+            "rna_legacy_fastNf": 5.84404
+          },
+          "8fcs": {
+            "family": "RF00661",
+            "length": 71,
+            "afa_rows": 117,
+            "hits": 116,
+            "mean_q_cov": 0.9558,
+            "dna_fastNf_text": "0.901731",
+            "dna_fastNf": 0.901731,
+            "rna_legacy_fastNf": 0.592167
+          },
+          "8s95": {
+            "family": "RF00386",
+            "length": 146,
+            "afa_rows": 226,
+            "hits": 225,
+            "mean_q_cov": 0.5113,
+            "dna_fastNf_text": "0.942391",
+            "dna_fastNf": 0.942391,
+            "rna_legacy_fastNf": 0.538404
+          },
+          "7sam": {
+            "family": "RF01084",
+            "length": 169,
+            "afa_rows": 41,
+            "hits": 40,
+            "mean_q_cov": 0.8312,
+            "dna_fastNf_text": "0.876923",
+            "dna_fastNf": 0.876923,
+            "rna_legacy_fastNf": 0.791545
+          }
+        }
+      },
+      "fast_loose": {
+        "batch15_search_s": 48.998,
+        "batch15_export_s": 3.7899,
+        "per_query": {
+          "r_b301_450_01": {
+            "family": "UNANNOTATED_r_b301_450_01",
+            "length": 358,
+            "afa_rows": 78,
+            "hits": 77,
+            "mean_q_cov": 0.3127,
+            "dna_fastNf_text": "0.74799",
+            "dna_fastNf": 0.74799,
+            "rna_legacy_fastNf": 0.54285
+          },
+          "r_b301_450_02": {
+            "family": "RF00177",
+            "length": 439,
+            "afa_rows": 19992,
+            "hits": 19991,
+            "mean_q_cov": 0.8339,
+            "dna_fastNf_text": "9.23682",
+            "dna_fastNf": 9.23682,
+            "rna_legacy_fastNf": 7.58327
+          },
+          "r_b301_450_03": {
+            "family": "RF01960",
+            "length": 325,
+            "afa_rows": 13256,
+            "hits": 13255,
+            "mean_q_cov": 0.8621,
+            "dna_fastNf_text": "7.75458",
+            "dna_fastNf": 7.75458,
+            "rna_legacy_fastNf": 5.69415
+          },
+          "r_b301_450_04": {
+            "family": "RF00177",
+            "length": 411,
+            "afa_rows": 19992,
+            "hits": 19991,
+            "mean_q_cov": 0.7671,
+            "dna_fastNf_text": "0.82257",
+            "dna_fastNf": 0.82257,
+            "rna_legacy_fastNf": 0.558144
+          },
+          "r_gt450_01": {
+            "family": "RF00177",
+            "length": 504,
+            "afa_rows": 19979,
+            "hits": 19978,
+            "mean_q_cov": 0.833,
+            "dna_fastNf_text": "32.0504",
+            "dna_fastNf": 32.0504,
+            "rna_legacy_fastNf": 24.176
+          },
+          "r_gt450_02": {
+            "family": "RF00177",
+            "length": 497,
+            "afa_rows": 19973,
+            "hits": 19972,
+            "mean_q_cov": 0.841,
+            "dna_fastNf_text": "34.6182",
+            "dna_fastNf": 34.6182,
+            "rna_legacy_fastNf": 25.4687
+          },
+          "r_gt450_03": {
+            "family": "RF00177",
+            "length": 558,
+            "afa_rows": 19992,
+            "hits": 19991,
+            "mean_q_cov": 0.7714,
+            "dna_fastNf_text": "9.68986",
+            "dna_fastNf": 9.68986,
+            "rna_legacy_fastNf": 7.12174
+          },
+          "r_gt450_04": {
+            "family": "RF00177",
+            "length": 575,
+            "afa_rows": 19994,
+            "hits": 19993,
+            "mean_q_cov": 0.7377,
+            "dna_fastNf_text": "8.7056",
+            "dna_fastNf": 8.7056,
+            "rna_legacy_fastNf": 6.11296
+          },
+          "r_le300_01": {
+            "family": "RF00005",
+            "length": 86,
+            "afa_rows": 9418,
+            "hits": 9417,
+            "mean_q_cov": 0.9071,
+            "dna_fastNf_text": "80.8796",
+            "dna_fastNf": 80.8796,
+            "rna_legacy_fastNf": 65.0439
+          },
+          "r_le300_02": {
+            "family": "RF00177",
+            "length": 253,
+            "afa_rows": 18645,
+            "hits": 18644,
+            "mean_q_cov": 0.9615,
+            "dna_fastNf_text": "27.7201",
+            "dna_fastNf": 27.7201,
+            "rna_legacy_fastNf": 24.2804
+          },
+          "r_le300_03": {
+            "family": "RF00026",
+            "length": 108,
+            "afa_rows": 10999,
+            "hits": 10998,
+            "mean_q_cov": 0.9569,
+            "dna_fastNf_text": "9.2832",
+            "dna_fastNf": 9.2832,
+            "rna_legacy_fastNf": 5.96009
+          },
+          "r_le300_04": {
+            "family": "RF00177",
+            "length": 253,
+            "afa_rows": 18847,
+            "hits": 18846,
+            "mean_q_cov": 0.9596,
+            "dna_fastNf_text": "32.0093",
+            "dna_fastNf": 32.0093,
+            "rna_legacy_fastNf": 27.7322
+          },
+          "8fcs": {
+            "family": "RF00661",
+            "length": 71,
+            "afa_rows": 173,
+            "hits": 172,
+            "mean_q_cov": 0.9046,
+            "dna_fastNf_text": "2.74733",
+            "dna_fastNf": 2.74733,
+            "rna_legacy_fastNf": 2.31812
+          },
+          "8s95": {
+            "family": "RF00386",
+            "length": 146,
+            "afa_rows": 2958,
+            "hits": 2957,
+            "mean_q_cov": 0.3129,
+            "dna_fastNf_text": "6.83091",
+            "dna_fastNf": 6.83091,
+            "rna_legacy_fastNf": 4.25072
+          },
+          "7sam": {
+            "family": "RF01084",
+            "length": 169,
+            "afa_rows": 69,
+            "hits": 68,
+            "mean_q_cov": 0.7122,
+            "dna_fastNf_text": "1.91014",
+            "dna_fastNf": 1.91014,
+            "rna_legacy_fastNf": 1.61398
+          }
+        }
+      }
+    },
+    "threshold_sweep": {
+      "2": {
+        "threshold": 2,
+        "fast_default_routed": 10,
+        "fast_loose_routed": 2,
+        "strict_fallback_routed": 3,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_04",
+          "7sam"
+        ]
+      },
+      "4": {
+        "threshold": 4,
+        "fast_default_routed": 9,
+        "fast_loose_routed": 2,
+        "strict_fallback_routed": 4,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_04",
+          "8fcs",
+          "7sam"
+        ]
+      },
+      "8": {
+        "threshold": 8,
+        "fast_default_routed": 3,
+        "fast_loose_routed": 6,
+        "strict_fallback_routed": 6,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_03",
+          "r_b301_450_04",
+          "8fcs",
+          "8s95",
+          "7sam"
+        ]
+      },
+      "12": {
+        "threshold": 12,
+        "fast_default_routed": 3,
+        "fast_loose_routed": 2,
+        "strict_fallback_routed": 10,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_02",
+          "r_b301_450_03",
+          "r_b301_450_04",
+          "r_gt450_03",
+          "r_gt450_04",
+          "r_le300_03",
+          "8fcs",
+          "8s95",
+          "7sam"
+        ]
+      },
+      "16": {
+        "threshold": 16,
+        "fast_default_routed": 3,
+        "fast_loose_routed": 2,
+        "strict_fallback_routed": 10,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_02",
+          "r_b301_450_03",
+          "r_b301_450_04",
+          "r_gt450_03",
+          "r_gt450_04",
+          "r_le300_03",
+          "8fcs",
+          "8s95",
+          "7sam"
+        ]
+      },
+      "20": {
+        "threshold": 20,
+        "fast_default_routed": 2,
+        "fast_loose_routed": 3,
+        "strict_fallback_routed": 10,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_02",
+          "r_b301_450_03",
+          "r_b301_450_04",
+          "r_gt450_03",
+          "r_gt450_04",
+          "r_le300_03",
+          "8fcs",
+          "8s95",
+          "7sam"
+        ]
+      },
+      "24": {
+        "threshold": 24,
+        "fast_default_routed": 2,
+        "fast_loose_routed": 3,
+        "strict_fallback_routed": 10,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_02",
+          "r_b301_450_03",
+          "r_b301_450_04",
+          "r_gt450_03",
+          "r_gt450_04",
+          "r_le300_03",
+          "8fcs",
+          "8s95",
+          "7sam"
+        ]
+      },
+      "32": {
+        "threshold": 32,
+        "fast_default_routed": 0,
+        "fast_loose_routed": 4,
+        "strict_fallback_routed": 11,
+        "fallback_queries": [
+          "r_b301_450_01",
+          "r_b301_450_02",
+          "r_b301_450_03",
+          "r_b301_450_04",
+          "r_gt450_03",
+          "r_gt450_04",
+          "r_le300_02",
+          "r_le300_03",
+          "8fcs",
+          "8s95",
+          "7sam"
+        ]
+      }
+    }
+  }
+}

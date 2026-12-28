@@ -24,7 +24,7 @@ OUT_DIR = BASE / "work_agy/exp_probes/s38_direct_vs_tsv"
 
 import sys
 sys.path.insert(0, str(BASE / "ultra-rna-msa"))
-from ultra_rmsa.utils import a3m_to_afa_records, parse_fasta, revcomp_iupac, run_fast_nf_normalized, write_fasta
+from ultra_rmsa.utils import a3m_to_afa_records, parse_fasta, resolve_relative_strand, revcomp_iupac, run_fast_nf_normalized, write_fasta
 
 
 def run_cmd(cmd):
@@ -128,15 +128,12 @@ def main():
             if tgt in tsv_targets:
                 continue
             tsv_targets.add(tgt)
-            rel_rev = False
+            rel_rev = resolve_relative_strand(qs, qe, ts, te)
             if qs > qe:
                 qaln = revcomp_iupac(qaln, rna=False)
                 taln = revcomp_iupac(taln, rna=False)
                 qs, qe = qe, qs
                 ts, te = te, ts
-                rel_rev = True
-            elif ts > te:
-                rel_rev = True
             if rel_rev:
                 tsv_rev_targets.add(tgt)
             # Verify qaln matches query slice exactly!
