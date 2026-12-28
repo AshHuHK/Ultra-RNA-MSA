@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import math
 import os
@@ -172,6 +173,15 @@ def build_protenix_model(model_name: str, ckpt_path: Path, device: torch.device,
     return model, cfg
 
 
+def _tensor_sha256(t: torch.Tensor) -> str:
+    arr = t.detach().cpu().contiguous().numpy()
+    return hashlib.sha256(arr.tobytes()).hexdigest()
+
+
+def _count_a3m_rows(path: Path) -> int:
+    return sum(1 for ln in path.read_text(errors="replace").splitlines() if ln.startswith(">"))
+
+
 def predict_and_score(
     model,
     cfg,
@@ -186,7 +196,16 @@ def predict_and_score(
     dtype: str = "bf16",
 ) -> Dict[str, object]:
     rna_entry: Dict[str, object] = {"sequence": seq, "count": 1}
-    if a3m_path is not None and a3m_path.exists():
+    a3m_meta: Dict[str, object] = {"a3m_path": None, "a3m_sha256": None, "a3m_rows": 1}
+    if a3m_path is not None:
+        if not a3m_path.exists() or a3m_path.stat().st_size == 0:
+            raise FileNotFoundError(f"Expected non-empty A3M file for {name}, got missing/empty: {a3m_path}")
+        a3m_bytes = a3m_path.read_bytes()
+        a3m_meta = {
+            "a3m_path": str(a3m_path),
+            "a3m_sha256": hashlib.sha256(a3m_bytes).hexdigest(),
+            "a3m_rows": _count_a3m_rows(a3m_path),
+        }
         rna_entry["unpairedMsaPath"] = str(a3m_path)
         cfg.use_msa = True
         cfg.use_rna_msa = True
@@ -202,6 +221,9 @@ def predict_and_score(
     cfg.dtype = dtype
     model.configs = cfg
 
+    # Fix RNG before dataloader so sampling is deterministic and aligned across arms
+    seed_everything(seed, deterministic=False)
+
     t_feat0 = time.perf_counter()
     dl = get_inference_dataloader(configs=cfg)
     data, atom_array, err = next(iter(dl))[0]
@@ -210,20 +232,74 @@ def predict_and_score(
         raise RuntimeError(f"Protenix dataloader error for {name}: {err}")
     feat_s = time.perf_counter() - t_feat0
 
+    # Capture pre-forward MSA / deletion / profile features BEFORE trunk deletes them!
+    ifd = data["input_feature_dict"]
+    pre_forward: Dict[str, object] = {}
+    for k in ("msa", "has_deletion", "deletion_value", "profile", "deletion_mean"):
+        if k in ifd and isinstance(ifd[k], torch.Tensor):
+            pre_forward[k] = {
+                "shape": list(ifd[k].shape),
+                "dtype": str(ifd[k].dtype),
+                "sha256": _tensor_sha256(ifd[k]),
+            }
+    if "msa" not in pre_forward:
+        raise RuntimeError(f"Pre-forward input_feature_dict missing 'msa' tensor for {name}")
+    msa_shape = pre_forward["msa"]["shape"]
+    msa_depth_pre = int(msa_shape[-2]) if len(msa_shape) >= 2 else int(msa_shape[0])
+
     device = next(model.parameters()).device
     data = to_device(data, device)
     seed_everything(seed, deterministic=False)
 
+    # Instrument MSAModule sampling inside pairformer to prove per-recycle consumption
+    import protenix.model.modules.pairformer as _pf_mod
+
+    orig_sampler = _pf_mod.sample_msa_feature_dict_random_without_replacement
+    recycle_trace: List[Dict[str, object]] = []
+
+    def _traced_sampler(feat_dict, dim_dict, cutoff, lower_bound, strategy):
+        out = orig_sampler(
+            feat_dict=feat_dict,
+            dim_dict=dim_dict,
+            cutoff=cutoff,
+            lower_bound=lower_bound,
+            strategy=strategy,
+        )
+        in_m = feat_dict.get("msa")
+        out_m = out.get("msa")
+        in_rows = int(in_m.shape[-2]) if (isinstance(in_m, torch.Tensor) and in_m.ndim >= 2) else 0
+        out_rows = int(out_m.shape[-2]) if (isinstance(out_m, torch.Tensor) and out_m.ndim >= 2) else 0
+        # Compute query-row vs non-query-row fingerprint to prove non-query rows entered MSAModule
+        nonzero_nonquery = False
+        if isinstance(out_m, torch.Tensor) and out_rows > 1:
+            nonzero_nonquery = bool((out_m[..., 1:, :] != out_m[..., :1, :]).any().item())
+        recycle_trace.append(
+            {
+                "cycle_call": len(recycle_trace) + 1,
+                "in_rows": in_rows,
+                "sampled_rows": out_rows,
+                "cutoff": int(cutoff),
+                "strategy": str(strategy),
+                "has_distinct_homologs": nonzero_nonquery,
+                "sampled_msa_sha256": _tensor_sha256(out_m) if isinstance(out_m, torch.Tensor) else None,
+            }
+        )
+        return out
+
     amp_enabled = dtype == "bf16"
     t0 = time.perf_counter()
-    with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=amp_enabled):
-        pred, _, _ = model(
-            input_feature_dict=data["input_feature_dict"],
-            label_full_dict=None,
-            label_dict=None,
-            mode="inference",
-            mc_dropout_apply_rate=0.0,
-        )
+    _pf_mod.sample_msa_feature_dict_random_without_replacement = _traced_sampler
+    try:
+        with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=amp_enabled):
+            pred, _, _ = model(
+                input_feature_dict=data["input_feature_dict"],
+                label_full_dict=None,
+                label_dict=None,
+                mode="inference",
+                mc_dropout_apply_rate=0.0,
+            )
+    finally:
+        _pf_mod.sample_msa_feature_dict_random_without_replacement = orig_sampler
     torch.cuda.synchronize(device)
     infer_s = time.perf_counter() - t0
 
@@ -251,13 +327,11 @@ def predict_and_score(
     best_by_tm = max(sample_metrics, key=lambda m: m["tm"])
     top1_by_conf = max(sample_metrics, key=lambda m: m["plddt"]) if plddt_vals is not None else sample_metrics[0]
 
-    msa_depth = 1
-    if "msa" in data["input_feature_dict"]:
-        msa_t = data["input_feature_dict"]["msa"]
-        msa_depth = int(msa_t.shape[-2]) if msa_t.ndim >= 2 else int(msa_t.shape[0])
-
     return {
-        "msa_depth_fed": msa_depth,
+        "msa_depth_fed": msa_depth_pre,
+        "a3m_meta": a3m_meta,
+        "pre_forward_features": pre_forward,
+        "msa_module_recycle_trace": recycle_trace,
         "feat_s": round(feat_s, 2),
         "infer_s": round(infer_s, 2),
         "top1_by_plddt": top1_by_conf,

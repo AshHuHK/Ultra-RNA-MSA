@@ -95,8 +95,13 @@ def count_gz_lines(path: Path) -> int:
     return cnt
 
 
-def gz_to_plain(src: Path, dst: Path) -> None:
-    if dst.exists() and dst.stat().st_size > 0:
+def format_perl_float(val: float) -> str:
+    """Match Perl NV default stringification (%.15g, canonical zero)."""
+    return f"{0.0 if val == 0.0 else val:.15g}"
+
+
+def gz_to_plain(src: Path, dst: Path, overwrite: bool = True) -> None:
+    if not overwrite and dst.exists() and dst.stat().st_size > 0:
         return
     if str(src).endswith(".gz") and not str(dst).endswith(".gz"):
         with gzip.open(src, "rb") as fin, dst.open("wb") as fout:
@@ -105,8 +110,8 @@ def gz_to_plain(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
-def plain_to_gz(src: Path, dst: Path) -> None:
-    if dst.exists() and dst.stat().st_size > 0:
+def plain_to_gz(src: Path, dst: Path, overwrite: bool = True) -> None:
+    if not overwrite and dst.exists() and dst.stat().st_size > 0:
         return
     if not str(src).endswith(".gz") and str(dst).endswith(".gz"):
         tmp_gz = Path(f"{src}.gz")

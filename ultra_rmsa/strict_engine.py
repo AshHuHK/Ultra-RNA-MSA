@@ -18,6 +18,7 @@ from .utils import (
     StageTracer,
     count_fasta_seqs,
     count_gz_lines,
+    format_perl_float,
     gz_to_plain,
     plain_to_gz,
     run_fast_nf,
@@ -77,10 +78,84 @@ class StrictRMSAEngine:
         self.ssfile = Path(cfg.ssfile) if cfg.ssfile else Path(f"{self.prefix}.dbn")
         self.ss_meta: Dict[str, object] = {}
 
-    def _sys(self, cmd: str, tag: str = "System", env: Optional[Dict[str, str]] = None) -> int:
-        return self.tracer.run_shell(cmd, tag=tag, env=env, check=False, verbose=True)
+    def _strict_env(self, env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        run_env = os.environ.copy()
+        run_env.pop("RMSA_DEV_CDHIT_FAST", None)
+        run_env["RMSA_NO_CDHIT_FAST"] = "1"
+        if env:
+            run_env.update(env)
+        return run_env
+
+    def _sys(
+        self,
+        cmd: str,
+        tag: str = "System",
+        env: Optional[Dict[str, str]] = None,
+        check: bool = True,
+        pipefail: bool = True,
+    ) -> int:
+        run_env = self._strict_env(env)
+        exec_cmd = f"set -o pipefail; {cmd}" if pipefail else cmd
+        return self.tracer.run_shell(exec_cmd, tag=tag, env=run_env, check=check, verbose=True)
+
+    def _run_checked_no_aln(
+        self,
+        cmd: str,
+        tag: str = "System",
+        env: Optional[Dict[str, str]] = None,
+    ) -> None:
+        """Run qnhmmer/qcmsearch checking exit code == 0, echoing only 'no alignment saved' lines."""
+        print(f"{cmd}|grep 'no alignment saved'", flush=True)
+        t_start = time.monotonic()
+        proc = subprocess.run(
+            ["bash", "-c", cmd],
+            env=self._strict_env(env),
+            capture_output=True,
+            text=True,
+        )
+        t_end = time.monotonic()
+        self.tracer.record(tag, t_start, t_end, proc.returncode, cmd)
+        for ln in proc.stdout.splitlines():
+            if "no alignment saved" in ln:
+                print(ln, flush=True)
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout)[-800:]
+            raise RuntimeError(f"Strict command failed (rc={proc.returncode}): {cmd}\n{err}")
 
     def _validate_inputs(self) -> None:
+        if os.environ.get("RMSA_DEV_CDHIT_FAST") == "1":
+            raise ValueError(
+                "Strict mode forbids RMSA_DEV_CDHIT_FAST=1 (non-equivalent tie-breaks on repeated sequences)."
+            )
+        if not self.cfg.allow_resume:
+            stale_candidates = [
+                Path(f"{self.prefix}{suf}")
+                for suf in (
+                    ".afa",
+                    ".cm",
+                    ".db.gz",
+                    ".db0.gz",
+                    ".db1.gz",
+                    ".db2.gz",
+                    ".cmsearch.afa.gz",
+                    ".cmsearch.1.afa.gz",
+                    ".cmsearch.2.afa.gz",
+                    ".a.afa.gz",
+                    ".b.afa.gz",
+                    ".contact.txt",
+                )
+            ]
+            if not self.cfg.ssfile:
+                stale_candidates.append(Path(f"{self.prefix}.dbn"))
+            if self.prefix.parent.exists():
+                for pat in (f"{self.prefix.name}.b*.cm", f"{self.prefix.name}.cmsearch.b*.afa.gz"):
+                    stale_candidates.extend(sorted(self.prefix.parent.glob(pat)))
+            stale = sorted({p for p in stale_candidates if p.exists() and p.stat().st_size > 0})
+            if stale:
+                raise FileExistsError(
+                    "Strict mode refuses to reuse stale output artifacts "
+                    f"(set allow_resume=True to resume): {[str(p) for p in stale]}"
+                )
         all_dbs = list(self.dbs.db1) + list(self.dbs.db2)
         if not self.query_fasta.exists() or self.query_fasta.stat().st_size == 0:
             raise FileNotFoundError(f"Query FASTA not found or empty: {self.query_fasta}")
@@ -157,21 +232,44 @@ class StrictRMSAEngine:
             return
 
         top_tab = self.tmpdir / f"{tag}.top.tab"
-        self._sys(f"sort -k4g {tabfile} | head -{self.cfg.max_aln_seqs} > {top_tab}")
+        # Avoid SIGPIPE (rc 141) from `sort | head` under pipefail by sorting to temp then slicing
+        sorted_tab = self.tmpdir / f"{tag}.sorted.tab"
+        self._sys(f"sort -k4g {tabfile} > {sorted_tab}")
+        with sorted_tab.open("rb") as fin, top_tab.open("wb") as fout:
+            for idx, ln in enumerate(fin):
+                if idx >= self.cfg.max_aln_seqs:
+                    break
+                fout.write(ln)
+        sorted_tab.unlink(missing_ok=True)
 
         serial = self.cfg.serial_retrieve or bool(os.environ.get("RMSA_SERIAL_RETRIEVE"))
         nworkers = 1 if (self.cpu <= 1 or serial) else min(self.cpu, len(suffixes))
+
+        def _run_blastdbcmd(lst_part: Path, db_part: Path) -> None:
+            proc = subprocess.run(
+                [f"{self.bindir}/blastdbcmd", "-db", db, "-entry_batch", str(lst_part), "-out", str(db_part)],
+                env=self._strict_env(),
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode != 0:
+                err_lines = [ln.strip() for ln in proc.stderr.splitlines() if ln.strip()]
+                missing_only = bool(err_lines) and all(
+                    ("Entry not found" in ln or "Skipped" in ln) for ln in err_lines
+                )
+                if not missing_only:
+                    raise RuntimeError(
+                        f"blastdbcmd failed (rc={proc.returncode}) on {db}: {proc.stderr[-800:]}"
+                    )
 
         def _worker(suffix: str) -> int:
             db_part = self.tmpdir / f"{tag}.db.{suffix}"
             lst_part = self.tmpdir / f"{tag}.list.split.{suffix}"
             trim_part = self.tmpdir / f"{tag}.trim.split.{suffix}"
-            subprocess.run(
-                [f"{self.bindir}/blastdbcmd", "-db", db, "-entry_batch", str(lst_part), "-out", str(db_part)],
-                check=False,
-            )
+            _run_blastdbcmd(lst_part, db_part)
             r2 = subprocess.run(
                 [f"{self.bindir}/trimBlastN", str(db_part), str(top_tab), str(self.Lch), str(trim_part)],
+                env=self._strict_env(),
                 check=False,
             )
             db_part.unlink(missing_ok=True)
@@ -180,7 +278,7 @@ class StrictRMSAEngine:
 
         if nworkers <= 1:
             for suf in suffixes:
-                self._sys(f"{self.bindir}/blastdbcmd -db {db} -entry_batch {self.tmpdir}/{tag}.list.split.{suf} -out {self.tmpdir}/{tag}.db.{suf}")
+                _run_blastdbcmd(self.tmpdir / f"{tag}.list.split.{suf}", self.tmpdir / f"{tag}.db.{suf}")
                 self._sys(f"{self.bindir}/trimBlastN {self.tmpdir}/{tag}.db.{suf} {top_tab} {self.Lch} {self.tmpdir}/{tag}.trim.split.{suf}")
                 (self.tmpdir / f"{tag}.db.{suf}").unlink(missing_ok=True)
                 (self.tmpdir / f"{tag}.list.split.{suf}").unlink(missing_ok=True)
@@ -221,8 +319,10 @@ class StrictRMSAEngine:
         out_cov = Path(f"{infile}.{target_cov}")
         t0 = time.monotonic()
         hcmd = f"{self.bindir}/hhfilter -i {infile} -id 99 -cov {target_cov} -o {out_cov} 1>/dev/null"
-        rc = subprocess.run(["bash", "-c", hcmd]).returncode
+        rc = subprocess.run(["bash", "-c", hcmd], env=self._strict_env()).returncode
         self.tracer.record("calNf:hhfilter", t0, time.monotonic(), rc, hcmd)
+        if rc != 0:
+            raise RuntimeError(f"calNf hhfilter failed (rc={rc}): {hcmd}")
 
         target_tmp = int(self.cfg.target_nf) + 1
         t1 = time.monotonic()
@@ -407,10 +507,17 @@ class StrictRMSAEngine:
                 pat = _list_to_pattern(family_list)
                 k = 4 if dd == 1 else 6
                 r = subprocess.run(
-                    ["bash", "-c", f'{cat_cmd} {db_copy}|grep -P "{pat}"|sort -gk{k},{k}'],
+                    [
+                        "bash",
+                        "-c",
+                        f'set -o pipefail; {cat_cmd} {db_copy} | (grep -P "{pat}" || {{ rc=$?; [ "$rc" -eq 1 ] && exit 0 || exit "$rc"; }}) | sort -gk{k},{k}',
+                    ],
+                    env=self._strict_env(),
                     capture_output=True,
                     text=True,
                 )
+                if r.returncode != 0:
+                    raise RuntimeError(f"Rfam fallback lookup failed (rc={r.returncode}): {r.stderr[-500:]}")
                 rows = []
                 for ln in r.stdout.splitlines():
                     toks = ln.split()
@@ -512,9 +619,10 @@ class StrictRMSAEngine:
         if prefix_cm.exists() and prefix_cm.stat().st_size > 0:
             shutil.copy2(prefix_cm, self.tmpdir / "infernal.cm")
         else:
-            self._sys(
+            self._run_checked_no_aln(
                 f"{self.bindir}/qnhmmer --noali -A {self.tmpdir}/nhmmer.a2m --cpu {self.cpu} --watson "
-                f"{self.tmpdir}/seq.fasta {self.tmpdir}/db | grep 'no alignment saved'"
+                f"{self.tmpdir}/seq.fasta {self.tmpdir}/db",
+                tag="qnhmmer",
             )
             self._add_query_to_a2m(self.tmpdir / "nhmmer.a2m", self.tmpdir / "nhmmer.unfilter.afa")
             self._run_hhfilter(self.cfg.max_hhfilter_seqs, 0, self.tmpdir / "nhmmer.unfilter.afa", self.tmpdir / "nhmmer.afa")
@@ -529,9 +637,10 @@ class StrictRMSAEngine:
             gz_to_plain(s1_gz, self.tmpdir / "cmsearch.afa")
         else:
             env = None if no_qcache else {"QCM_CACHE_SAVE": str(self.tmpdir / "s1.qcache")}
-            self._sys(
+            self._run_checked_no_aln(
                 f"{self.bindir}/qcmsearch --noali -A {self.tmpdir}/cmsearch.a2m --cpu {self.cpu} "
-                f"{self.tmpdir}/infernal.cm {self.tmpdir}/db|grep 'no alignment saved'",
+                f"{self.tmpdir}/infernal.cm {self.tmpdir}/db",
+                tag="qcmsearch_s1",
                 env=env,
             )
             self._add_query_to_a2m(self.tmpdir / "cmsearch.a2m", self.tmpdir / "cmsearch.unfilter.afa")
@@ -612,9 +721,10 @@ class StrictRMSAEngine:
                         elif s1c.exists() and s1c.stat().st_size > 0:
                             qenv["QCM_CACHE_LOAD"] = str(s1c)
 
-                self._sys(
+                self._run_checked_no_aln(
                     f"{self.bindir}/qcmsearch --noali -A {self.tmpdir}/cmsearch.{dd}.a2m --cpu {self.cpu} {inc_e} "
-                    f"{self.tmpdir}/infernal.cm {self.tmpdir}/dball|grep 'no alignment saved'",
+                    f"{self.tmpdir}/infernal.cm {self.tmpdir}/dball",
+                    tag=f"qcmsearch_s2_dd{dd}",
                     env=qenv or None,
                 )
                 self._add_query_to_a2m(self.tmpdir / f"cmsearch.{dd}.a2m", self.tmpdir / f"cmsearch.{dd}.unfilter.afa")
@@ -681,9 +791,10 @@ class StrictRMSAEngine:
                 gz_to_plain(bd_gz, self.tmpdir / f"cmsearch.b{d}.afa")
             else:
                 strand = "" if db in db2_set else "--toponly"
-                self._sys(
+                self._run_checked_no_aln(
                     f"{self.bindir}/qcmsearch {strand} --noali -A {self.tmpdir}/cmsearch.b{d}.a2m --cpu {self.cpu} "
-                    f"--incE 10.0 {self.tmpdir}/blastn.cm {self.tmpdir}/dball|grep 'no alignment saved'"
+                    f"--incE 10.0 {self.tmpdir}/blastn.cm {self.tmpdir}/dball",
+                    tag=f"qcmsearch_b{d}",
                 )
                 self._add_query_to_a2m(self.tmpdir / f"cmsearch.b{d}.a2m", self.tmpdir / f"cmsearch.b{d}.unfilter.afa")
                 self._sys(
@@ -799,8 +910,8 @@ class StrictRMSAEngine:
                         fp += 1
                     if tp + fp >= len(pair_set):
                         break
-                # Format matching Perl float stringification
-                line = f"{msa_p}\t{nf_val:g}\t{tp}\t{total_score:g}\n"
+                # Format matching Perl NV default stringification (%.15g)
+                line = f"{msa_p}\t{format_perl_float(nf_val)}\t{tp}\t{format_perl_float(total_score)}\n"
                 print(line, end="", flush=True)
                 scored_lines.append((total_score, line))
                 seq_afa.unlink(missing_ok=True)
@@ -810,8 +921,10 @@ class StrictRMSAEngine:
             self._sys(f"sort -k4gr {unsorted_p} > {sorted_contact}")
             shutil.copy2(sorted_contact, contact_txt)
 
-        winner_line = sorted_contact.read_text().splitlines()[0] if sorted_contact.exists() else ""
-        winner_path = Path(winner_line.split()[0]) if winner_line.strip() else Path(f"{self.prefix}.a.afa.gz")
+        if not sorted_contact.exists() or not sorted_contact.read_text().strip():
+            raise RuntimeError(f"PLMC contact ranking failed: {sorted_contact} is missing or empty")
+        winner_line = sorted_contact.read_text().splitlines()[0]
+        winner_path = Path(winner_line.split()[0])
         print(f"output {winner_path} as final MSA", flush=True)
         final_plain = self.tmpdir / "final_winner.afa"
         gz_to_plain(winner_path, final_plain)

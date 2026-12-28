@@ -147,6 +147,7 @@ class StrictConfig:
     serial_plmc: bool = False
     trace_timing: bool = False
     keep_tmpdir: bool = False
+    allow_resume: bool = False
 
 
 @dataclass

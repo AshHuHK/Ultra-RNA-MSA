@@ -1,0 +1,936 @@
+{
+  "riboseek_bin": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/riboseek_b33c5c3/build_h800/src/riboseek",
+  "version": "b33c5c3c1b64d751c771c7f1cfd01fbc80e0b907",
+  "tests": {
+    "T1a_split_gpuserver_sw0": {
+      "rc": 0,
+      "conv_rc": 0,
+      "wall_s": 3.999,
+      "stats": {
+        "r_le300_01": {
+          "total_hits": 61,
+          "uniq_targets": 61,
+          "e_le_1e3": 15,
+          "alnlen_ge_150": 0,
+          "median_pid": 0.621,
+          "median_alnlen": 66,
+          "top3": [
+            [
+              "URS0000AF1685",
+              3.595e-29,
+              122.0,
+              1.0,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS0000E55368",
+              1.215e-18,
+              85.0,
+              0.86,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS00020EC7F9",
+              7.16e-10,
+              55.0,
+              0.717,
+              85,
+              1,
+              85
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_b301_450_01": {
+          "total_hits": 15,
+          "uniq_targets": 14,
+          "e_le_1e3": 2,
+          "alnlen_ge_150": 2,
+          "median_pid": 0.754,
+          "median_alnlen": 61,
+          "top3": [
+            [
+              "SYNTH_25KB_B301",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              12001,
+              12358
+            ],
+            [
+              "URS0002353B0E",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ],
+            [
+              "URS00023BD4BB",
+              0.143,
+              32.0,
+              0.662,
+              89,
+              35793,
+              35881
+            ]
+          ],
+          "synth_hits": [
+            [
+              "SYNTH_25KB_B301",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              12001,
+              12358
+            ]
+          ]
+        },
+        "r_gt450_01": {
+          "total_hits": 5020,
+          "uniq_targets": 5020,
+          "e_le_1e3": 5019,
+          "alnlen_ge_150": 5017,
+          "median_pid": 0.722,
+          "median_alnlen": 447,
+          "top3": [
+            [
+              "URS0001865797",
+              4.259e-182,
+              768.0,
+              1.0,
+              504,
+              1,
+              504
+            ],
+            [
+              "URS00014F1FB7",
+              3.381e-176,
+              744.0,
+              0.986,
+              504,
+              1,
+              504
+            ],
+            [
+              "URS000124BFBE",
+              3.254e-175,
+              740.0,
+              0.984,
+              504,
+              1,
+              504
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "ran_split": true
+    },
+    "T1b_split_gpuserver_sw1": {
+      "rc": 0,
+      "conv_rc": 0,
+      "wall_s": 4.468,
+      "stats": {
+        "r_le300_01": {
+          "total_hits": 61,
+          "uniq_targets": 61,
+          "e_le_1e3": 15,
+          "alnlen_ge_150": 0,
+          "median_pid": 0.621,
+          "median_alnlen": 66,
+          "top3": [
+            [
+              "URS0000AF1685",
+              3.595e-29,
+              122.0,
+              1.0,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS0000E55368",
+              1.215e-18,
+              85.0,
+              0.86,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS00020EC7F9",
+              7.16e-10,
+              55.0,
+              0.717,
+              85,
+              1,
+              85
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_b301_450_01": {
+          "total_hits": 15,
+          "uniq_targets": 14,
+          "e_le_1e3": 2,
+          "alnlen_ge_150": 2,
+          "median_pid": 0.754,
+          "median_alnlen": 61,
+          "top3": [
+            [
+              "SYNTH_25KB_B301",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              12001,
+              12358
+            ],
+            [
+              "URS0002353B0E",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ],
+            [
+              "URS00023BD4BB",
+              0.143,
+              32.0,
+              0.662,
+              89,
+              35793,
+              35881
+            ]
+          ],
+          "synth_hits": [
+            [
+              "SYNTH_25KB_B301",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              12001,
+              12358
+            ]
+          ]
+        },
+        "r_gt450_01": {
+          "total_hits": 5020,
+          "uniq_targets": 5020,
+          "e_le_1e3": 5019,
+          "alnlen_ge_150": 5017,
+          "median_pid": 0.722,
+          "median_alnlen": 447,
+          "top3": [
+            [
+              "URS0001865797",
+              4.259e-182,
+              768.0,
+              1.0,
+              504,
+              1,
+              504
+            ],
+            [
+              "URS00014F1FB7",
+              3.381e-176,
+              744.0,
+              0.986,
+              504,
+              1,
+              504
+            ],
+            [
+              "URS000124BFBE",
+              3.254e-175,
+              740.0,
+              0.984,
+              504,
+              1,
+              504
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "ran_split": true
+    },
+    "T1c_split_nosrv_sw1": {
+      "rc": 0,
+      "conv_rc": 0,
+      "wall_s": 5.311,
+      "stats": {
+        "r_le300_01": {
+          "total_hits": 61,
+          "uniq_targets": 61,
+          "e_le_1e3": 15,
+          "alnlen_ge_150": 0,
+          "median_pid": 0.621,
+          "median_alnlen": 66,
+          "top3": [
+            [
+              "URS0000AF1685",
+              3.595e-29,
+              122.0,
+              1.0,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS0000E55368",
+              1.215e-18,
+              85.0,
+              0.86,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS00020EC7F9",
+              7.16e-10,
+              55.0,
+              0.717,
+              85,
+              1,
+              85
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_b301_450_01": {
+          "total_hits": 15,
+          "uniq_targets": 14,
+          "e_le_1e3": 2,
+          "alnlen_ge_150": 2,
+          "median_pid": 0.754,
+          "median_alnlen": 61,
+          "top3": [
+            [
+              "SYNTH_25KB_B301",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              12001,
+              12358
+            ],
+            [
+              "URS0002353B0E",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ],
+            [
+              "URS00023BD4BB",
+              0.143,
+              32.0,
+              0.662,
+              89,
+              35793,
+              35881
+            ]
+          ],
+          "synth_hits": [
+            [
+              "SYNTH_25KB_B301",
+              1.206e-122,
+              518.0,
+              1.0,
+              358,
+              12001,
+              12358
+            ]
+          ]
+        },
+        "r_gt450_01": {
+          "total_hits": 5020,
+          "uniq_targets": 5020,
+          "e_le_1e3": 5019,
+          "alnlen_ge_150": 5017,
+          "median_pid": 0.722,
+          "median_alnlen": 447,
+          "top3": [
+            [
+              "URS0001865797",
+              4.259e-182,
+              768.0,
+              1.0,
+              504,
+              1,
+              504
+            ],
+            [
+              "URS00014F1FB7",
+              3.381e-176,
+              744.0,
+              0.986,
+              504,
+              1,
+              504
+            ],
+            [
+              "URS000124BFBE",
+              3.254e-175,
+              740.0,
+              0.984,
+              504,
+              1,
+              504
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "ran_split": true
+    },
+    "af3_gpuserver_startup": {
+      "ready": true,
+      "load_s": 21.81,
+      "shm_hash": "4724961835927698931",
+      "mem_before": {
+        "used_mib": 1,
+        "free_mib": 80995
+      },
+      "mem_loaded": {
+        "used_mib": 18458,
+        "free_mib": 62538
+      },
+      "vram_delta_mib": 18457,
+      "log_tail": "gpuserver /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu --max-seqs 10000 --gpu-server-namespace b33_af3_split \n\nMMseqs Version:      \tb33c5c3c1b64d751c771c7f1cfd01fbc80e0b907\nMax results per query\t10000\nPreload mode         \t0\nPrefilter mode       \t0\nGPU server namespace \tb33_af3_split\n\n4724961835927698931\n"
+    },
+    "T2a_af3_q1_1iter_sw0": {
+      "rc": 0,
+      "conv_rc": 0,
+      "search_s": 19.179,
+      "conv_s": 1.768,
+      "total_s": 20.948,
+      "stats": {
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "e_le_1e3": 1,
+          "alnlen_ge_150": 1,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "top3": [
+            [
+              "URS0002353B0E",
+              7.112e-121,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "stage_lines": [
+        "Time for processing: 0h 0m 0s 475ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/query_strand /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/query_seqs_split --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 6ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/pref_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 0.001 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 5000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 6s 714ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/pref_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2a_af3_q1_1iter_sw0/4289457079601805985/aln_double_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 0 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 0.001 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 1 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 0 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 8s 33ms",
+        "Time for processing: 0h 0m 1s 868ms",
+        "Time for processing: 0h 0m 0s 5ms",
+        "Time for processing: 0h 0m 0s 7ms"
+      ]
+    },
+    "T2b_af3_q1_1iter_sw1": {
+      "rc": 0,
+      "conv_rc": 0,
+      "search_s": 17.366,
+      "conv_s": 1.291,
+      "total_s": 18.657,
+      "stats": {
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "e_le_1e3": 1,
+          "alnlen_ge_150": 1,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "top3": [
+            [
+              "URS0002353B0E",
+              7.112e-121,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "stage_lines": [
+        "Time for processing: 0h 0m 0s 409ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/query_strand /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/query_seqs_split --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 6ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/pref_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 0.001 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 5000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 6s 459ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/pref_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2b_af3_q1_1iter_sw1/14438057936134201314/aln_double_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 0 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 0.001 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 1 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 1 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 6s 731ms",
+        "Time for processing: 0h 0m 1s 680ms",
+        "Time for processing: 0h 0m 0s 5ms",
+        "Time for processing: 0h 0m 0s 8ms"
+      ]
+    },
+    "T2c_af3_q3_1iter_sw1": {
+      "rc": 0,
+      "conv_rc": 0,
+      "search_s": 20.695,
+      "conv_s": 1.391,
+      "total_s": 22.086,
+      "stats": {
+        "r_le300_01": {
+          "total_hits": 3178,
+          "uniq_targets": 3175,
+          "e_le_1e3": 3178,
+          "alnlen_ge_150": 0,
+          "median_pid": 0.746,
+          "median_alnlen": 83,
+          "top3": [
+            [
+              "URS00020DC009",
+              1.142e-20,
+              102.0,
+              0.906,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS0000623145",
+              2.796e-20,
+              100.0,
+              0.927,
+              83,
+              1,
+              83
+            ],
+            [
+              "URS000222A9D4",
+              6.848e-20,
+              99.0,
+              0.906,
+              86,
+              1,
+              86
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "e_le_1e3": 1,
+          "alnlen_ge_150": 1,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "top3": [
+            [
+              "URS0002353B0E",
+              7.112e-121,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_gt450_01": {
+          "total_hits": 9995,
+          "uniq_targets": 9989,
+          "e_le_1e3": 9995,
+          "alnlen_ge_150": 9992,
+          "median_pid": 0.854,
+          "median_alnlen": 446,
+          "top3": [
+            [
+              "URS000054B0A2",
+              9.944e-174,
+              740.0,
+              0.982,
+              504,
+              20,
+              523
+            ],
+            [
+              "URS00003647D5",
+              2.48e-173,
+              738.0,
+              0.982,
+              504,
+              22,
+              525
+            ],
+            [
+              "URS00014F5466",
+              6.187e-173,
+              736.0,
+              0.98,
+              504,
+              1,
+              504
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "stage_lines": [
+        "Time for processing: 0h 0m 0s 448ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/query_strand /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/query_seqs_split --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 7ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/pref_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 0.001 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 5000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 7s 375ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/pref_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2c_af3_q3_1iter_sw1/445876922287171021/aln_double_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 0 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 0.001 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 1 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 1 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 8s 637ms",
+        "Time for processing: 0h 0m 2s 132ms",
+        "Time for processing: 0h 0m 0s 8ms",
+        "Time for processing: 0h 0m 0s 14ms"
+      ]
+    },
+    "T2d_af3_q3_3iter_ep1e3_sw1": {
+      "rc": 0,
+      "conv_rc": 0,
+      "search_s": 84.207,
+      "conv_s": 1.847,
+      "total_s": 86.054,
+      "stats": {
+        "r_le300_01": {
+          "total_hits": 14954,
+          "uniq_targets": 14730,
+          "e_le_1e3": 13276,
+          "alnlen_ge_150": 0,
+          "median_pid": 0.174,
+          "median_alnlen": 86,
+          "top3": [
+            [
+              "URS00020DC009",
+              1.142e-20,
+              102.0,
+              0.906,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS0000623145",
+              2.796e-20,
+              100.0,
+              0.927,
+              83,
+              1,
+              83
+            ],
+            [
+              "URS000222A9D4",
+              6.848e-20,
+              99.0,
+              0.906,
+              86,
+              1,
+              86
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_b301_450_01": {
+          "total_hits": 33,
+          "uniq_targets": 33,
+          "e_le_1e3": 1,
+          "alnlen_ge_150": 3,
+          "median_pid": 0.721,
+          "median_alnlen": 61,
+          "top3": [
+            [
+              "URS0002353B0E",
+              7.112e-121,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ],
+            [
+              "URS00023C600F",
+              0.05702,
+              40.0,
+              0.213,
+              61,
+              3433,
+              3493
+            ],
+            [
+              "XR_005040063.1",
+              0.1948,
+              38.0,
+              0.648,
+              111,
+              1876,
+              1977
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_gt450_01": {
+          "total_hits": 22211,
+          "uniq_targets": 22197,
+          "e_le_1e3": 22211,
+          "alnlen_ge_150": 21594,
+          "median_pid": 0.822,
+          "median_alnlen": 490,
+          "top3": [
+            [
+              "URS000054B0A2",
+              9.944e-174,
+              740.0,
+              0.982,
+              504,
+              20,
+              523
+            ],
+            [
+              "URS00003647D5",
+              2.48e-173,
+              738.0,
+              0.982,
+              504,
+              22,
+              525
+            ],
+            [
+              "URS00014F5466",
+              6.187e-173,
+              736.0,
+              0.98,
+              504,
+              1,
+              504
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "stage_lines": [
+        "Time for processing: 0h 0m 0s 442ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_strand /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 7ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/pref_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 0.001 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 10000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 8s 805ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/pref_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/aln_double_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 1 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 0.001 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 1 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 1 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 9s 665ms",
+        "Time for processing: 0h 0m 1s 949ms",
+        "Time for processing: 0h 0m 0s 7ms",
+        "result2profile /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_r2p /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/aln_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/profile_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -e 0.001 --mask-profile 0 --e-profile 0.001 --comp-bias-corr 1 --comp-bias-corr-scale 1 --wg 0 --allow-deletion 0 --filter-msa 1 --filter-min-enable 0 --max-seq-id 0.9 --qid '0.0' --qsc -20 --cov 0 --diff 1000 --pseudo-cnt-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --db-load-mode 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --threads 24 --compressed 0 -v 3 --profile-output-mode 0 --strand 2 ",
+        "Time for processing: 0h 0m 15s 415ms",
+        "Time for processing: 0h 0m 0s 492ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_strand_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split_1 --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 7ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/pref_tmp_1 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 0.001 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 10000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 7s 997ms",
+        "Time for processing: 0h 0m 0s 81ms",
+        "Time for processing: 0h 0m 0s 2ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/pref_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/aln_tmp_double_1 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 1 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 0.001 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 0 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 1 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 9s 362ms",
+        "Time for processing: 0h 0m 0s 14ms",
+        "Time for processing: 0h 0m 0s 26ms",
+        "Time for processing: 0h 0m 1s 785ms",
+        "Time for processing: 0h 0m 0s 8ms",
+        "Time for processing: 0h 0m 0s 23ms",
+        "Time for processing: 0h 0m 0s 9ms",
+        "Time for processing: 0h 0m 0s 6ms",
+        "result2profile /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/profile_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/aln_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/profile_1 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -e 0.001 --mask-profile 0 --e-profile 0.001 --comp-bias-corr 1 --comp-bias-corr-scale 1 --wg 0 --allow-deletion 0 --filter-msa 1 --filter-min-enable 0 --max-seq-id 0.9 --qid '0.0' --qsc -20 --cov 0 --diff 1000 --pseudo-cnt-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --db-load-mode 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --threads 24 --compressed 0 -v 3 --profile-output-mode 0 --strand 2 ",
+        "Time for processing: 0h 0m 6s 965ms",
+        "Time for processing: 0h 0m 0s 462ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_strand_2 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split_2 --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 7ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/query_seqs_split_2 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2d_af3_q3_3iter_ep1e3_sw1/9416370528704778836/pref_tmp_2 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 10 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 10000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 7s 760ms",
+        "Time for processing: 0h 0m 0s 88ms"
+      ]
+    },
+    "T2e_af3_q3_3iter_ep1e5_sw1": {
+      "rc": 0,
+      "conv_rc": 0,
+      "search_s": 169.764,
+      "conv_s": 1.77,
+      "total_s": 171.535,
+      "stats": {
+        "r_le300_01": {
+          "total_hits": 13905,
+          "uniq_targets": 13663,
+          "e_le_1e3": 12473,
+          "alnlen_ge_150": 0,
+          "median_pid": 0.656,
+          "median_alnlen": 64,
+          "top3": [
+            [
+              "URS00020DC009",
+              1.142e-20,
+              102.0,
+              0.906,
+              86,
+              1,
+              86
+            ],
+            [
+              "URS0000623145",
+              2.796e-20,
+              100.0,
+              0.927,
+              83,
+              1,
+              83
+            ],
+            [
+              "URS000222A9D4",
+              6.848e-20,
+              99.0,
+              0.906,
+              86,
+              1,
+              86
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_b301_450_01": {
+          "total_hits": 33,
+          "uniq_targets": 33,
+          "e_le_1e3": 1,
+          "alnlen_ge_150": 3,
+          "median_pid": 0.721,
+          "median_alnlen": 61,
+          "top3": [
+            [
+              "URS0002353B0E",
+              7.112e-121,
+              518.0,
+              1.0,
+              358,
+              1,
+              358
+            ],
+            [
+              "URS00023C600F",
+              0.05702,
+              40.0,
+              0.213,
+              61,
+              3433,
+              3493
+            ],
+            [
+              "XR_005040063.1",
+              0.1948,
+              38.0,
+              0.648,
+              111,
+              1876,
+              1977
+            ]
+          ],
+          "synth_hits": []
+        },
+        "r_gt450_01": {
+          "total_hits": 22211,
+          "uniq_targets": 22197,
+          "e_le_1e3": 22211,
+          "alnlen_ge_150": 21594,
+          "median_pid": 0.822,
+          "median_alnlen": 490,
+          "top3": [
+            [
+              "URS000054B0A2",
+              9.944e-174,
+              740.0,
+              0.982,
+              504,
+              20,
+              523
+            ],
+            [
+              "URS00003647D5",
+              2.48e-173,
+              738.0,
+              0.982,
+              504,
+              22,
+              525
+            ],
+            [
+              "URS00014F5466",
+              6.187e-173,
+              736.0,
+              0.98,
+              504,
+              1,
+              504
+            ]
+          ],
+          "synth_hits": []
+        }
+      },
+      "stage_lines": [
+        "Time for processing: 0h 0m 0s 355ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_strand /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 6ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/pref_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 1e-05 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 10000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 11s 88ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/pref_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/aln_double_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 1 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 1e-05 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 1 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 1 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 28s 492ms",
+        "Time for processing: 0h 0m 2s 462ms",
+        "Time for processing: 0h 0m 0s 8ms",
+        "result2profile /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_r2p /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/aln_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/profile_0 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -e 1e-05 --mask-profile 0 --e-profile 1e-05 --comp-bias-corr 1 --comp-bias-corr-scale 1 --wg 0 --allow-deletion 0 --filter-msa 1 --filter-min-enable 0 --max-seq-id 0.9 --qid '0.0' --qsc -20 --cov 0 --diff 1000 --pseudo-cnt-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --db-load-mode 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --threads 24 --compressed 0 -v 3 --profile-output-mode 0 --strand 2 ",
+        "Time for processing: 0h 0m 16s 306ms",
+        "Time for processing: 0h 0m 0s 467ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_strand_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split_1 --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 6ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/pref_tmp_1 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 1e-05 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 10000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 21s 40ms",
+        "Time for processing: 0h 0m 0s 86ms",
+        "Time for processing: 0h 0m 0s 2ms",
+        "rnaalign /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/pref_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/aln_tmp_double_1 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -a 1 --alignment-mode 2 --alignment-output-mode 0 --wrapped-scoring 0 -e 1e-05 --min-seq-id 0 --min-aln-len 0 --seq-id-mode 0 --alt-ali 0 -c 0 --cov-mode 0 --max-seq-len 10000 --comp-bias-corr 1 --comp-bias-corr-scale 1 --max-rejected 2147483647 --max-accept 2147483647 --add-self-matches 0 --db-load-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --score-bias 0 --realign 0 --realign-score-bias -0.2 --realign-max-seqs 2147483647 --corr-score-weight 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --zdrop 40 --threads 24 --compressed 0 -v 3 --strand 2 --db-size 0 --swipe 1 --gpu-sw 1 --gpu-sw-mem 0 ",
+        "Time for processing: 0h 0m 37s 693ms",
+        "Time for processing: 0h 0m 0s 32ms",
+        "Time for processing: 0h 0m 0s 18ms",
+        "Time for processing: 0h 0m 2s 659ms",
+        "Time for processing: 0h 0m 0s 7ms",
+        "Time for processing: 0h 0m 0s 30ms",
+        "Time for processing: 0h 0m 0s 9ms",
+        "Time for processing: 0h 0m 0s 5ms",
+        "result2profile /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/profile_0 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/aln_1 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/profile_1 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -e 1e-05 --mask-profile 0 --e-profile 1e-05 --comp-bias-corr 1 --comp-bias-corr-scale 1 --wg 0 --allow-deletion 0 --filter-msa 1 --filter-min-enable 0 --max-seq-id 0.9 --qid '0.0' --qsc -20 --cov 0 --diff 1000 --pseudo-cnt-mode 0 --pca substitution:1.100,context:1.100 --pcb substitution:1.800,context:1.800 --db-load-mode 0 --gap-open aa:23,nucl:23 --gap-extend aa:1,nucl:1 --threads 24 --compressed 0 -v 3 --profile-output-mode 0 --strand 2 ",
+        "Time for processing: 0h 0m 19s 393ms",
+        "Time for processing: 0h 0m 0s 431ms",
+        "splitsequence /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_strand_2 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split_2 --max-seq-len 10000 --sequence-overlap 0 --sequence-split-mode 1 --headers-split-mode 0 --create-lookup 0 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 0s 4ms",
+        "ungappedprefilter /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/query_seqs_split_2 /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/indexes/full_af3_c90/targetDB_split_gpu /inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/b33c5c3_bench/tmp_T2e_af3_q3_3iter_ep1e5_sw1/9487223436325400075/pref_tmp_2 --sub-mat 'aa:dinuc.out,nucl:dinuc.out' -c 0 -e 10 --cov-mode 0 --comp-bias-corr 1 --comp-bias-corr-scale 1 --min-ungapped-score 15 --max-seqs 10000 --db-load-mode 0 --gpu 1 --gpu-server 1 --gpu-server-namespace b33_af3_split --gpu-server-wait-timeout 600 --prefilter-mode 1 --threads 24 --compressed 0 -v 3 ",
+        "Time for processing: 0h 0m 16s 367ms",
+        "Time for processing: 0h 0m 0s 96ms"
+      ]
+    }
+  }
+}

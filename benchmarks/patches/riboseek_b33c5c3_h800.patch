@@ -1,0 +1,150 @@
+diff --git a/lib/mmseqs/lib/libmarv/src/gpudatabase.cu b/lib/mmseqs/lib/libmarv/src/gpudatabase.cu
+index 3bb07ef..eb51e4b 100644
+--- a/lib/mmseqs/lib/libmarv/src/gpudatabase.cu
++++ b/lib/mmseqs/lib/libmarv/src/gpudatabase.cu
+@@ -747,8 +747,8 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+ 
+         for(int gpu = 0; gpu < numGpus; gpu++){
+             const int numCached = workingSets[gpu]->getNumBatchesInCachedDB();
+-            batchPlansToProcessPerGpu[gpu] = cuda::std::span(batchPlans[gpu].begin(), batchPlans[gpu].begin() + numCached);
+-            destinationLocationsOfBatchesPerGpu[gpu] = cuda::std::span(batchPlansDstInfoVec[gpu].begin(), batchPlansDstInfoVec[gpu].begin() + numCached);
++            batchPlansToProcessPerGpu[gpu] = cuda::std::span<DeviceBatchCopyToPinnedPlan>(batchPlans[gpu].data(), static_cast<size_t>(numCached));
++            destinationLocationsOfBatchesPerGpu[gpu] = cuda::std::span<BatchDstInfo>(batchPlansDstInfoVec[gpu].data(), static_cast<size_t>(numCached));
+         }
+ 
+         int processedBatches = scan_processBatches_hoststreaming_pipelined(
+@@ -899,7 +899,7 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+                 }
+                 callbackInput.push_back(data);
+             }
+-            callback(cuda::std::span(callbackInput.begin(), callbackInput.end()));
++            callback(cuda::std::span<typename decltype(callbackInput)::value_type>(callbackInput.data(), callbackInput.size()));
+ 
+ 
+             //finish processing of batch
+@@ -1180,7 +1180,7 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+                 }
+                 callbackInput.push_back(data);
+             }
+-            callback(cuda::std::span(callbackInput.begin(), callbackInput.end()));
++            callback(cuda::std::span<typename decltype(callbackInput)::value_type>(callbackInput.data(), callbackInput.size()));
+ 
+ 
+             //finish processing of batch
+@@ -1217,8 +1217,8 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+ 
+         for(int gpu = 0; gpu < numGpus; gpu++){
+             const int numCached = workingSets[gpu]->getNumBatchesInCachedDB();
+-            batchPlansToProcessPerGpu[gpu] = cuda::std::span(batchPlans[gpu].begin() + numCached, batchPlans[gpu].end());
+-            destinationLocationsOfBatchesPerGpu[gpu] = cuda::std::span(batchPlansDstInfoVec[gpu].begin() + numCached, batchPlansDstInfoVec[gpu].end());
++            batchPlansToProcessPerGpu[gpu] = cuda::std::span<DeviceBatchCopyToPinnedPlan>(batchPlans[gpu].data() + numCached, batchPlans[gpu].size() - static_cast<size_t>(numCached));
++            destinationLocationsOfBatchesPerGpu[gpu] = cuda::std::span<BatchDstInfo>(batchPlansDstInfoVec[gpu].data() + numCached, batchPlansDstInfoVec[gpu].size() - static_cast<size_t>(numCached));
+         }
+ 
+         int processedBatches = scan_processBatches_hoststreaming_pipelined(
+@@ -1385,7 +1385,7 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+                     }
+                 }
+ 
+-                callback(cuda::std::span(callbackInput.begin(), callbackInput.end()));
++                callback(cuda::std::span<typename decltype(callbackInput)::value_type>(callbackInput.data(), callbackInput.size()));
+ 
+             }
+             
+@@ -1487,7 +1487,7 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+                     callbackInput.push_back(data);
+                 }
+ 
+-                callback(cuda::std::span(callbackInput.begin(), callbackInput.end()));
++                callback(cuda::std::span<typename decltype(callbackInput)::value_type>(callbackInput.data(), callbackInput.size()));
+ 
+             }
+         }
+diff --git a/lib/mmseqs/lib/libmarv/src/searches/score_only_foldseek_search.cu b/lib/mmseqs/lib/libmarv/src/searches/score_only_foldseek_search.cu
+index 60d9ac1..550f49a 100644
+--- a/lib/mmseqs/lib/libmarv/src/searches/score_only_foldseek_search.cu
++++ b/lib/mmseqs/lib/libmarv/src/searches/score_only_foldseek_search.cu
+@@ -481,7 +481,7 @@ LIBMARV_NAMESPACE_WITH_NESTING_BEGIN
+             clearProcessedSequencesAndCachedResults(q);
+ 
+             std::vector<ReferenceIdT> referencesToConsider(h_finalReferenceIdsPerQuery[q].begin(), h_finalReferenceIdsPerQuery[q].begin() + topNSize);
+-            cuda::std::span<ReferenceIdT> referenceIdsSpan(referencesToConsider.begin(), referencesToConsider.size());
++            cuda::std::span<ReferenceIdT> referenceIdsSpan(referencesToConsider.data(), referencesToConsider.size());
+             // std::vector<int> firstPassScores(h_finalAlignmentScoresPerQuery[q].begin(), h_finalAlignmentScoresPerQuery[q].begin() + topNSize);
+             // std::cout << "first pass scores\n";
+             // for(auto x : firstPassScores){
+diff --git a/lib/mmseqs/src/commons/GpuUtil.h b/lib/mmseqs/src/commons/GpuUtil.h
+index 309c559..b00fd4d 100644
+--- a/lib/mmseqs/src/commons/GpuUtil.h
++++ b/lib/mmseqs/src/commons/GpuUtil.h
+@@ -41,12 +41,19 @@ struct GPUSharedMemory {
+     Marv::Result* getResultsPtr() { return reinterpret_cast<Marv::Result*>(reinterpret_cast<char*>(this) + resultsOffset); }
+     int8_t* getProfilePtr() { return reinterpret_cast<int8_t*>(this) + profileOffset; }
+ 
++    // Match compiled MARV PSSM row count (25 for riboseek dinucleotide alphabet, 21 for protein)
++#ifdef RIBOSEEK
++    static constexpr unsigned int PROFILE_ROWS = 25;
++#else
++    static constexpr unsigned int PROFILE_ROWS = 21;
++#endif
++
+     // Calculate the total size needed for the shared memory
+     static size_t calculateSize(unsigned int maxSeqLen, unsigned int maxResListLen) {
+         return sizeof(GPUSharedMemory) +
+-               sizeof(char) * maxSeqLen +              // Size for query data
+-               sizeof(Marv::Result) * maxResListLen +  // Size for results data
+-               sizeof(int8_t) * 21 * maxSeqLen;        // Size for profile data
++               sizeof(char) * maxSeqLen +                    // Size for query data
++               sizeof(Marv::Result) * maxResListLen +        // Size for results data
++               sizeof(int8_t) * PROFILE_ROWS * maxSeqLen;    // Size for profile data
+     }
+ 
+     static std::string getShmHash(const std::string& db, const std::string& nameSpace = "");
+diff --git a/lib/mmseqs/src/prefiltering/ungappedprefilter.cpp b/lib/mmseqs/src/prefiltering/ungappedprefilter.cpp
+index 508e7e7..ccaa5e5 100644
+--- a/lib/mmseqs/src/prefiltering/ungappedprefilter.cpp
++++ b/lib/mmseqs/src/prefiltering/ungappedprefilter.cpp
+@@ -393,6 +393,14 @@ void runFilterOnGpu(Parameters & par, BaseMatrix * subMat,
+                     if (layout->state.compare_exchange_strong(expected, desired, std::memory_order_acq_rel)) {
+                         // Debug(Debug::ERROR) << "switch to reserved\n";
+                         claimed = true;
++                        if (static_cast<unsigned int>(qSeq.L) > layout->maxSeqLen ||
++                            static_cast<unsigned int>(subMat->alphabetSize) > GPUSharedMemory::PROFILE_ROWS) {
++                            layout->state.store(GPUSharedMemory::IDLE, std::memory_order_release);
++                            Debug(Debug::ERROR) << "GPU server shared memory capacity exceeded (qLen=" << qSeq.L
++                                                << "/" << layout->maxSeqLen << ", alphabet=" << subMat->alphabetSize
++                                                << "/" << GPUSharedMemory::PROFILE_ROWS << ")\n";
++                            EXIT(EXIT_FAILURE);
++                        }
+                         memcpy(layout->getQueryPtr(), qSeq.numSequence, qSeq.L);
+                         memcpy(layout->getProfilePtr(), profile, subMat->alphabetSize * qSeq.L);
+                         layout->queryLen = qSeq.L;
+@@ -414,8 +422,9 @@ void runFilterOnGpu(Parameters & par, BaseMatrix * subMat,
+                         }
+ 
+                         std::atomic_thread_fence(std::memory_order_acquire);
+-                        memcpy(results.data(), layout->getResultsPtr(), layout->resultLen * sizeof(Marv::Result));
+-                        stats.results = layout->resultLen;
++                        size_t copyLen = std::min<size_t>(layout->resultLen, results.size());
++                        memcpy(results.data(), layout->getResultsPtr(), copyLen * sizeof(Marv::Result));
++                        stats.results = copyLen;
+                         // Debug(Debug::ERROR) << "switch to idle\n";
+                         layout->state.store(GPUSharedMemory::IDLE, std::memory_order_release);
+                         if (keepRunningClient == false) {
+diff --git a/src/workflow/RnaSearch.cpp b/src/workflow/RnaSearch.cpp
+index 7fc60ec..3fb2265 100644
+--- a/src/workflow/RnaSearch.cpp
++++ b/src/workflow/RnaSearch.cpp
+@@ -91,9 +91,10 @@ int riboseekSearch(int argc, const char **argv, const Command &command) {
+     }
+     const bool queryProfileDb =
+ 	    Parameters::isEqualDbtype(FileUtil::parseDbType(par.db1.c_str()), Parameters::DBTYPE_HMM_PROFILE);
++    const std::string &gpuCheckDb = par.targetSplitDb.empty() ? par.db2 : par.targetSplitDb;
+     const bool targetGpuDb =
+-        (DBReader<unsigned int>::getExtendedDbtype(FileUtil::parseDbType(par.db2.c_str())) 
+-	 & Parameters::DBTYPE_EXTENDED_GPU) != 0;
++        (DBReader<unsigned int>::getExtendedDbtype(FileUtil::parseDbType(gpuCheckDb.c_str()))
++         & Parameters::DBTYPE_EXTENDED_GPU) != 0;
+     const bool gpuWorkflow = (par.gpu == 1) || targetGpuDb;
+ 
+     // mark it as set so rnaalign, offsetalignment and result2profile get it and count only those strands in E

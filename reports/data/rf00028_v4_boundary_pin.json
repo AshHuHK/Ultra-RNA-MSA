@@ -1,0 +1,100 @@
+{
+  "status": "PINNED_OPEN_BOUNDARY_REGRESSION",
+  "cm_acc": "RF00028",
+  "cm_name": "Intron_gpI",
+  "a0_source": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_a0_2mb_poll20ms/stream/000010_Intron_gpI.tsv",
+  "a0_sha256": "b759a211decbd305dc222c57ec6383c8a3d70a3a0abb21809dd669f35dd156f0",
+  "v4_source": "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/runs/pilot_i_dev_v4_2mb/igpu_out/stream/000010_Intron_gpI.tsv",
+  "v4_sha256": "4bac43c88fe5c90c914c834dc66093471f2f1a605b9dc4db9e84701b510b874b",
+  "n_hits_a0": 4,
+  "n_hits_v4": 4,
+  "n_coord_mismatches": 1,
+  "witness": {
+    "target_name": "LCAE01000016.1/1-627 Microgenomates (Woesebacteria) bacterium GW2011_GWB1_41_10 UU32_C0016, whole genome shotgun sequence.",
+    "a0_coords": [
+      1,
+      459
+    ],
+    "v4_coords": [
+      1,
+      452
+    ],
+    "delta_from": 0,
+    "delta_to": -7,
+    "a0_score": 54.4975,
+    "v4_score": 54.4921,
+    "delta_score": -0.0054,
+    "exact_coords": false
+  },
+  "all_hits": [
+    {
+      "target_name": "LBOJ01000026.1/1-1821 Parcubacteria bacterium GW2011_GWC2_32_10 UR22_C0026, whole genome shotgun sequence.",
+      "a0_coords": [
+        59,
+        1492
+      ],
+      "v4_coords": [
+        59,
+        1492
+      ],
+      "delta_from": 0,
+      "delta_to": 0,
+      "a0_score": 49.1746,
+      "v4_score": 49.1734,
+      "delta_score": -0.0012,
+      "exact_coords": true
+    },
+    {
+      "target_name": "MFPR01000011.1/78261-81615 Candidatus Lindowbacteria bacterium RIFCSPLOWO2_12_FULL_62_27 rifcsplowo2_12_scaffold_170, whole genome shotgun sequence.",
+      "a0_coords": [
+        1569,
+        3355
+      ],
+      "v4_coords": [
+        1569,
+        3355
+      ],
+      "delta_from": 0,
+      "delta_to": 0,
+      "a0_score": 62.9394,
+      "v4_score": 62.9153,
+      "delta_score": -0.0241,
+      "exact_coords": true
+    },
+    {
+      "target_name": "LBVI01000017.1/7168-3671 Parcubacteria bacterium GW2011_GWF2_38_76 UT05_C0017, whole genome shotgun sequence.",
+      "a0_coords": [
+        1794,
+        3427
+      ],
+      "v4_coords": [
+        1794,
+        3427
+      ],
+      "delta_from": 0,
+      "delta_to": 0,
+      "a0_score": 46.6193,
+      "v4_score": 46.6218,
+      "delta_score": 0.0025,
+      "exact_coords": true
+    },
+    {
+      "target_name": "LCAE01000016.1/1-627 Microgenomates (Woesebacteria) bacterium GW2011_GWB1_41_10 UU32_C0016, whole genome shotgun sequence.",
+      "a0_coords": [
+        1,
+        459
+      ],
+      "v4_coords": [
+        1,
+        452
+      ],
+      "delta_from": 0,
+      "delta_to": -7,
+      "a0_score": 54.4975,
+      "v4_score": 54.4921,
+      "delta_score": -0.0054,
+      "exact_coords": false
+    }
+  ],
+  "root_cause_note": "All 4 RF00028 hits on dev_target_2mb.fa are recalled; 3/4 have identical coordinates and hit 4 (LCAE01000016.1/1-627) shifts seq_to from 459 -> 452 (-7 nt, delta_score = -0.0054 bits, 54.4975 vs 54.4921) due to FP32/band tie-break drift in infernal-gpu V4. Pinned as an open Track-I V4 acceptance regression; Track-A strict opt7 CPU baseline is unaffected."
+}

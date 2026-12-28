@@ -8,10 +8,11 @@ Evaluated on `1× NVIDIA H800 80GB` + `24-core AVX-512 CPU` across controlled DE
 
 | Track / Mode | Scope & Database | Speed | Accuracy / Equivalence | Artifact |
 |---|---|---|---|---|
-| **`ultra-rmsa --mode strict`** (`opt7`, Pure 24-core CPU) | Replaces `rMSA.pl` end-to-end (`500 MB` DEV 3 buckets) | **`7.726×`** vs A1 (`9,124.5 s → 1,181.0 s`) | **Strict 0-bit identical** `query.afa` SHA-256 vs `rMSA.pl opt7` (`r_le300_01`, `r_b301_450_01` verified) | [`ultra_rmsa/`](ultra_rmsa/), [`rmsa-opt/`](rmsa-opt/) |
-| **`ultra-rmsa --mode fast`** (`AF3_c90` Full-Scale GPU) | Unified 90%-clustered full AF3 DB (`28.92M → 14.10M` reps, `48.77%`) | **`8.57 s/query`** (6-query batch) / **`50.99 s`** single cold-start (`2.6×` faster than unclustered `28.9M`, **`136×`** vs A1) | **#1 overall on zero-leakage Post-2021 `Protenix-v2` 3D folding**: Top-1 TM **`0.6091`**, Best-of-5 TM **`0.6574`**, Best-of-5 lDDT **`0.6734`**, Best-of-5 RMSD **`6.49 Å`** | [`reports/data/full_af3_c90_protenix3d_summary.json`](reports/data/full_af3_c90_protenix3d_summary.json) |
+| **`ultra-rmsa --mode strict`** (`opt7`, Pure 24-core CPU) | Replaces `rMSA.pl` end-to-end (`500 MB` DEV 3 buckets) | **`7.71×`** vs A1 (`9,124.5 s → 1,183.4 s`; Perl `opt7` `1,181.0 s`) | **Strict 0-bit identical** `query.afa` SHA-256 across **all 3/3 buckets** (`r_le300_01`, `r_b301_450_01`, `r_gt450_01`), exact `query.dbn` & `contact.txt` parity, 11/11 hardened unit tests PASS | [`ultra_rmsa/`](ultra_rmsa/), [`reports/data/py_strict_3bucket_summary.json`](reports/data/py_strict_3bucket_summary.json) |
+| **`ultra-rmsa --mode fast`** (`AF3_c90` Full-Scale GPU) | Unified 90%-clustered full AF3 DB (`28.92M → 14.10M` reps, `48.77%`) | **`8.57 s/query`** (6-query batch) / patched `b33c5c3` `gpuserver` **`24.93 s`** (3-query search, `1.68×` vs cold `41.83 s`; `18.5 GB` VRAM) | **#1 overall on zero-leakage Post-2021 `Protenix-v2` 3D folding** (Top-1 TM **`0.6091`**, Best-5 TM **`0.6574`**, RMSD **`6.49 Å`**); pre-forward & 10-recycle in-module MSA consumption verified on `8fcs`/`8s95`/`7sam` | [`reports/data/full_af3_c90_protenix3d_summary.json`](reports/data/full_af3_c90_protenix3d_summary.json), [`reports/data/b33c5c3_2x2_ablation.json`](reports/data/b33c5c3_2x2_ablation.json) |
+| **Shadow `fp7 → 2Di` GPU Prefilter (`libmarv sm_90`)** | Exact Infernal 1.1.3 runtime `rbv/xBv/T` upper-envelope on H800 (`23 CMs × 4 modes` + adversarial + `256.6 Mb` RNAcentral) | **`5.6–12.8 ms`** per `256.6 Mb` scan (**`276×–436×`** vs 1-core CPU SSV); exposes Amdahl ceiling (`1.07×` on 24-core `qcmsearch` since SSV is only `1–5%` of wall time) | **`FN = 0`** across `1.43M` 2Mb comparisons, adversarial `>255`/`>2048`/IUPAC/`10 kb` boundary canaries, and `387,967` 256.6 Mb native SSV positives; **100% byte-identical Track A `qcmsearch -Z` `--tblout`** | [`benchmarks/shadow_fp7/`](benchmarks/shadow_fp7/) |
 | **Track C: `Infernal-GPU V4` (`cmcalibrate`)** | 4-mode GPU `cmcalibrate` (5-CM DEV panel, E2b `CMRenormalize` fix) | **`5.253×`** (`1,345.6 s → 256.2 s`) | `ECMLC` max `\|Δμ\| = 0.00155 bits`, `ECMGC = 0.00350 bits` | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
-| **Track I: `Infernal-GPU V4` (`cmsearch`)** | GPU `cmsearch` (`20 CM × 2 Mb` DEV panel) | **`3.525×`** (`585.9 s → 166.2 s`) | **100% SHA-256 byte-identical** `hits.tbl` & `refined_hits.tsv` vs CPU A0 | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
+| **Track I: `Infernal-GPU V4` (`cmsearch`)** | GPU `cmsearch` (`20 CM × 2 Mb` DEV panel) | **`3.525×`** (`585.9 s → 166.2 s`) | `19/20` CMs exact; `RF00028` (`LCAE01000016.1/1-627`) pinned open 7-nt `seq_to` boundary drift (`459 → 452`, `Δscore = -0.0054 bits`) | [`infernal-gpu-opt/`](infernal-gpu-opt/), [`reports/data/rf00028_v4_boundary_pin.json`](reports/data/rf00028_v4_boundary_pin.json) |
 
 ---
 
@@ -87,12 +88,14 @@ Ultra-RNA-MSA/
 │   ├── db_builder.py                          # Length-guarded (<=10kb) Linclust-90 + GPU DB + SSI builder
 │   ├── ss_prior.py                            # RNAfold MFE & RibonanzaNet2 SHAPE-guided folding
 │   └── utils.py                               # FASTA/A3M/AFA utils, fastNf wrapper, StageTracer
-├── tests/test_ultra_rmsa.py                   # Unit tests (6/6 PASS)
+├── tests/test_ultra_rmsa.py                   # Unit tests (11/11 PASS; strict/auto/pipefail/blastdbcmd)
 ├── rmsa-opt/                                  # Track A C/C++ kernels & Infernal 1.1.3 AVX-512 + E2 patches
 ├── infernal-gpu-opt/                          # Track C & I CUDA kernels + E2b CMRenormalize fix
 ├── benchmarks/
 │   ├── p01/                                   # Deterministic runner, comparator, panel manifests
-│   └── nextgen/                               # Cluster90 hybrid & zero-leakage Protenix-v2 3D benchmark scripts
+│   ├── patches/riboseek_b33c5c3_h800.patch    # 4 upstream bug fixes for Riboseek b33c5c3 on H800 sm_90
+│   ├── shadow_fp7/                            # Zero-miss (FN=0) fp7->2Di libmarv H800 shadow prefilter + proof
+│   └── nextgen/                               # Cluster90 hybrid, 2x2 b33c5c3 ablation & Protenix-v2 3D scripts
 └── reports/
     ├── TECHNICAL_REPORT.md                    # Full consolidated technical report (ZH)
     ├── H800_Infernal_rMSA_5x_Plan.md          # Original optimization blueprint

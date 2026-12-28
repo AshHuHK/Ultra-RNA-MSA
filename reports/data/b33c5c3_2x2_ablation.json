@@ -1,0 +1,250 @@
+{
+  "part1_k_matrix": {
+    "server_2000_client_5000": {
+      "server_max_seqs": 2000,
+      "client_max_seqs": 5000,
+      "rc": 0,
+      "server_load_s": 1.808,
+      "search_s": 3.297,
+      "m8_lines": 15,
+      "synth_hits": 1,
+      "synth_top": "r_b301_450_01\tSYNTH_25KB_B301\t1.000\t358\t0\t0\t1\t358\t12001\t12358\t1.206E-122\t518"
+    },
+    "server_5000_client_5000": {
+      "server_max_seqs": 5000,
+      "client_max_seqs": 5000,
+      "rc": 0,
+      "server_load_s": 2.009,
+      "search_s": 3.559,
+      "m8_lines": 15,
+      "synth_hits": 1,
+      "synth_top": "r_b301_450_01\tSYNTH_25KB_B301\t1.000\t358\t0\t0\t1\t358\t12001\t12358\t1.206E-122\t518"
+    },
+    "server_10000_client_5000": {
+      "server_max_seqs": 10000,
+      "client_max_seqs": 5000,
+      "rc": 0,
+      "server_load_s": 2.009,
+      "search_s": 3.938,
+      "m8_lines": 15,
+      "synth_hits": 1,
+      "synth_top": "r_b301_450_01\tSYNTH_25KB_B301\t1.000\t358\t0\t0\t1\t358\t12001\t12358\t1.206E-122\t518"
+    }
+  },
+  "part2_af3_2x2": {
+    "C00_cold_noserver_cpusw": {
+      "gpu_server": false,
+      "gpu_sw": false,
+      "server_load_s": 0.0,
+      "server_vram_delta_mib": 0,
+      "search_s": 41.827,
+      "convert_s": 15.668,
+      "a3m_s": 1.278,
+      "total_3q_s": 58.773,
+      "per_query_s": 19.591,
+      "tsv_sha256": "94551d3bb6ab62cd4068d4a971ffb75ccadb67e4e649886eb765de0745870e01",
+      "per_query": {
+        "r_le300_01": {
+          "total_hits": 3178,
+          "uniq_targets": 3175,
+          "a3m_rows": 3097,
+          "fastNf": 19.012,
+          "median_pid": 0.732,
+          "median_alnlen": 84.0,
+          "low_pid_lt15": 0
+        },
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "a3m_rows": 2,
+          "fastNf": 0.053,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "low_pid_lt15": 0
+        },
+        "r_gt450_01": {
+          "total_hits": 9995,
+          "uniq_targets": 9989,
+          "a3m_rows": 5001,
+          "fastNf": 0.142,
+          "median_pid": 0.82,
+          "median_alnlen": 504,
+          "low_pid_lt15": 0
+        }
+      }
+    },
+    "C01_cold_noserver_gpusw": {
+      "gpu_server": false,
+      "gpu_sw": true,
+      "server_load_s": 0.0,
+      "server_vram_delta_mib": 0,
+      "search_s": 31.264,
+      "convert_s": 14.808,
+      "a3m_s": 0.725,
+      "total_3q_s": 46.797,
+      "per_query_s": 15.599,
+      "tsv_sha256": "94551d3bb6ab62cd4068d4a971ffb75ccadb67e4e649886eb765de0745870e01",
+      "per_query": {
+        "r_le300_01": {
+          "total_hits": 3178,
+          "uniq_targets": 3175,
+          "a3m_rows": 3097,
+          "fastNf": 19.012,
+          "median_pid": 0.732,
+          "median_alnlen": 84.0,
+          "low_pid_lt15": 0
+        },
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "a3m_rows": 2,
+          "fastNf": 0.053,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "low_pid_lt15": 0
+        },
+        "r_gt450_01": {
+          "total_hits": 9995,
+          "uniq_targets": 9989,
+          "a3m_rows": 5001,
+          "fastNf": 0.142,
+          "median_pid": 0.82,
+          "median_alnlen": 504,
+          "low_pid_lt15": 0
+        }
+      }
+    },
+    "C10_warm_server_cpusw": {
+      "gpu_server": true,
+      "gpu_sw": false,
+      "server_load_s": 13.643,
+      "server_vram_delta_mib": 18457,
+      "search_s": 24.93,
+      "convert_s": 16.833,
+      "a3m_s": 1.593,
+      "total_3q_s": 43.356,
+      "per_query_s": 14.452,
+      "tsv_sha256": "94551d3bb6ab62cd4068d4a971ffb75ccadb67e4e649886eb765de0745870e01",
+      "per_query": {
+        "r_le300_01": {
+          "total_hits": 3178,
+          "uniq_targets": 3175,
+          "a3m_rows": 3097,
+          "fastNf": 19.012,
+          "median_pid": 0.732,
+          "median_alnlen": 84.0,
+          "low_pid_lt15": 0
+        },
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "a3m_rows": 2,
+          "fastNf": 0.053,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "low_pid_lt15": 0
+        },
+        "r_gt450_01": {
+          "total_hits": 9995,
+          "uniq_targets": 9989,
+          "a3m_rows": 5001,
+          "fastNf": 0.142,
+          "median_pid": 0.82,
+          "median_alnlen": 504,
+          "low_pid_lt15": 0
+        }
+      }
+    },
+    "C11_warm_server_gpusw_r1": {
+      "gpu_server": true,
+      "gpu_sw": true,
+      "server_load_s": 13.643,
+      "server_vram_delta_mib": 18457,
+      "search_s": 31.548,
+      "convert_s": 8.506,
+      "a3m_s": 1.44,
+      "total_3q_s": 41.495,
+      "per_query_s": 13.832,
+      "tsv_sha256": "94551d3bb6ab62cd4068d4a971ffb75ccadb67e4e649886eb765de0745870e01",
+      "per_query": {
+        "r_le300_01": {
+          "total_hits": 3178,
+          "uniq_targets": 3175,
+          "a3m_rows": 3097,
+          "fastNf": 19.012,
+          "median_pid": 0.732,
+          "median_alnlen": 84.0,
+          "low_pid_lt15": 0
+        },
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "a3m_rows": 2,
+          "fastNf": 0.053,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "low_pid_lt15": 0
+        },
+        "r_gt450_01": {
+          "total_hits": 9995,
+          "uniq_targets": 9989,
+          "a3m_rows": 5001,
+          "fastNf": 0.142,
+          "median_pid": 0.82,
+          "median_alnlen": 504,
+          "low_pid_lt15": 0
+        }
+      }
+    },
+    "C11_warm_server_gpusw_r2": {
+      "gpu_server": true,
+      "gpu_sw": true,
+      "server_load_s": 13.643,
+      "server_vram_delta_mib": 18457,
+      "search_s": 28.645,
+      "convert_s": 17.527,
+      "a3m_s": 1.637,
+      "total_3q_s": 47.809,
+      "per_query_s": 15.936,
+      "tsv_sha256": "94551d3bb6ab62cd4068d4a971ffb75ccadb67e4e649886eb765de0745870e01",
+      "per_query": {
+        "r_le300_01": {
+          "total_hits": 3178,
+          "uniq_targets": 3175,
+          "a3m_rows": 3097,
+          "fastNf": 19.012,
+          "median_pid": 0.732,
+          "median_alnlen": 84.0,
+          "low_pid_lt15": 0
+        },
+        "r_b301_450_01": {
+          "total_hits": 1,
+          "uniq_targets": 1,
+          "a3m_rows": 2,
+          "fastNf": 0.053,
+          "median_pid": 1.0,
+          "median_alnlen": 358,
+          "low_pid_lt15": 0
+        },
+        "r_gt450_01": {
+          "total_hits": 9995,
+          "uniq_targets": 9989,
+          "a3m_rows": 5001,
+          "fastNf": 0.142,
+          "median_pid": 0.82,
+          "median_alnlen": 504,
+          "low_pid_lt15": 0
+        }
+      }
+    }
+  },
+  "paired_attribution": {
+    "server_speedup_with_cpusw": 1.356,
+    "server_speedup_with_gpusw": 0.979,
+    "gpusw_speedup_cold": 1.256,
+    "gpusw_speedup_warm_server": 0.907,
+    "combined_C00_to_C11_warm": 1.229,
+    "C00_vs_C10_tsv_identical": true,
+    "C01_vs_C11_tsv_identical": true
+  }
+}
