@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ultra-rmsa"
+version = "0.1.0"
+description = "Unified high-performance RNA MSA orchestrator (strict 0-bit CPU opt7 + Linclust90/Riboseek GPU hybrid + RibonanzaNet2 SS prior)"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+ultra-rmsa = "ultra_rmsa.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ultra_rmsa*"]

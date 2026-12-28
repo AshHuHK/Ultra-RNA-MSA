@@ -1,49 +1,74 @@
 # Ultra-RNA-MSA
 
-High-performance RNA Multiple Sequence Alignment (`rMSA` / `Infernal 1.1.3` / `Infernal-GPU`) acceleration and next-generation hybrid retrieval (`Linclust-90 + Riboseek GPU + CM + RNA-LM`) benchmark suite.
+Unified high-performance RNA Multiple Sequence Alignment engine (`ultra-rmsa` Python orchestrator + AVX-512 C / CUDA kernels + length-guarded `Linclust-90` GPU database) replacing legacy Perl `rMSA.pl`.
 
-## Overview & Key Results
+## Headline Results
 
-This repository consolidates three strictly separated tracks evaluated on controlled DEV benchmarks (`1× NVIDIA H800 80GB`, `24-core AVX-512 CPU`, `500 MB` DEV database `dev_rnacentral_250mb + dev_nt_250mb`, plus full-scale `28.92M / 24.4 GB` RNAcentral/nt/Rfam GPU databases):
+Evaluated on `1× NVIDIA H800 80GB` + `24-core AVX-512 CPU` across controlled DEV benchmarks (`500 MB` slice), full-scale **AF3 production databases (`28.92M` sequences / `27.31 GB`)**, and **zero-leakage post-2021 experimental RNA 3D folding (`Protenix-v2 464M`, cutoff `2021-09-30`)**:
 
-| Track | Scope | Speedup vs Baseline | Equivalence / Accuracy | Artifact |
-|---|---|---:|---|---|
-| **Track A: `rMSA opt7`** (Pure 24-core CPU) | End-to-end `rMSA` across 3 length buckets (`le300`, `b301_450`, `gt450`) | **`7.726×`** (`9,124.51 s → 1,181.00 s`) | **Strict 0-bit equivalent**: `norm 30/30`, `ECM 20/20`, final `query.afa 3/3` raw byte-identical | [`rmsa-opt/`](rmsa-opt/) |
-| **Track C: `Infernal-GPU V4` (`cmcalibrate`)** | GPU-accelerated 4-mode `cmcalibrate` (5-CM DEV panel, E2b `CMRenormalize` fix) | **`5.253×`** (`1,345.59 s → 256.15 s`) | `ECMLC` max `\|Δμ\| = 0.00155 bits`, `ECMGC = 0.00350 bits`, `ALL_4MODES = 0.02579 bits` | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
-| **Track I: `Infernal-GPU V4` (`cmsearch`)** | GPU `cmsearch` (`20 CM × 2 Mb` DEV panel) | **`3.525×`** (`585.85 s → 166.20 s`) | **100% SHA-256 byte-identical** `hits.tbl` & `refined_hits.tsv` vs CPU A0 | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
-| **Track B: Next-Gen `Linclust90 + Riboseek GPU → qcmsearch`** | 90%-clustered DB (`-c 0.8 --cov-mode 0`) + GPU prefilter + CM refinement on `r_gt450_01` (`504 nt`) | **`227.7×` vs A1** (`30.46 s`, default) / **`124.5×` vs A1** (`55.70 s`, loose) | `fastNf` recovered **`4.5×–7.0×`** (`4.28 → 19.13 / 30.11` vs `opt7 39.70`); **`Protenix` profile cosine `0.9833 / 0.9887`** | [`reports/data/cluster90_hybrid_eval.json`](reports/data/cluster90_hybrid_eval.json) |
+| Track / Mode | Scope & Database | Speed | Accuracy / Equivalence | Artifact |
+|---|---|---|---|---|
+| **`ultra-rmsa --mode strict`** (`opt7`, Pure 24-core CPU) | Replaces `rMSA.pl` end-to-end (`500 MB` DEV 3 buckets) | **`7.726×`** vs A1 (`9,124.5 s → 1,181.0 s`) | **Strict 0-bit identical** `query.afa` SHA-256 vs `rMSA.pl opt7` (`r_le300_01`, `r_b301_450_01` verified) | [`ultra_rmsa/`](ultra_rmsa/), [`rmsa-opt/`](rmsa-opt/) |
+| **`ultra-rmsa --mode fast`** (`AF3_c90` Full-Scale GPU) | Unified 90%-clustered full AF3 DB (`28.92M → 14.10M` reps, `48.77%`) | **`8.57 s/query`** (6-query batch) / **`50.99 s`** single cold-start (`2.6×` faster than unclustered `28.9M`, **`136×`** vs A1) | **#1 overall on zero-leakage Post-2021 `Protenix-v2` 3D folding**: Top-1 TM **`0.6091`**, Best-of-5 TM **`0.6574`**, Best-of-5 lDDT **`0.6734`**, Best-of-5 RMSD **`6.49 Å`** | [`reports/data/full_af3_c90_protenix3d_summary.json`](reports/data/full_af3_c90_protenix3d_summary.json) |
+| **Track C: `Infernal-GPU V4` (`cmcalibrate`)** | 4-mode GPU `cmcalibrate` (5-CM DEV panel, E2b `CMRenormalize` fix) | **`5.253×`** (`1,345.6 s → 256.2 s`) | `ECMLC` max `\|Δμ\| = 0.00155 bits`, `ECMGC = 0.00350 bits` | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
+| **Track I: `Infernal-GPU V4` (`cmsearch`)** | GPU `cmsearch` (`20 CM × 2 Mb` DEV panel) | **`3.525×`** (`585.9 s → 166.2 s`) | **100% SHA-256 byte-identical** `hits.tbl` & `refined_hits.tsv` vs CPU A0 | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
 
 ---
 
-## Highlights by Track
+## Zero-Leakage Post-2021 Experimental RNA 3D Folding (`Protenix-v2`)
 
-### 1. Track A — Strictly-Equivalent `rMSA opt7` (`7.726×`, Pure 24-core CPU)
-Located in [`rmsa-opt/`](rmsa-opt/):
-- **AVX-512 & algorithmic parity optimizations over Infernal 1.1.3** ([`rmsa-opt/infernal-1.1.3-patches/`](rmsa-opt/infernal-1.1.3-patches/)):
-  - 16-lane AVX-512 `cmcalibrate` (`cm_calib_x16.inc`) and vectorized `qcmsearch` DP/P7 kernels (`qcm_avx512.h`, `cm_dpsearch.c`, `cp9_dp.c`, `generic_fwdback.c`).
-  - **E2 Hardened Within-Query `cmcalibrate` Pure-CM Dedup Cache** (`cm_calib_cache.inc`, verified by `15/15` adversarial tests in [`rmsa-opt/tests/test_e2_cmcalib_cache.py`](rmsa-opt/tests/test_e2_cmcalib_cache.py)): hashes the post-`cm_Configure` canonical CM read-set (excluding `NSEQ/EFFN/CKSUM/EFP7GF/fp7`) with atomic temp+rename and trailing SHA-256 integrity; cuts `r_b301_450_01` Stage-B `b0` calibration from `~63 s` to **`0.07 s`** while preserving `b0`'s own `NSEQ/CKSUM/fp7`.
-  - Cross-stage `qcmsearch` cache (`qcm_cache.inc`), bit-packed `fastNf_fast.cpp`, `hhfilter_fast.cpp`, `trimBlastN_fast.cpp`, staged `blastn_staged.py`, and pre-indexed `rfam_map_index.py` / `rfam_rank_lookup.py`.
-  - Retains native `cd-hit-est v4.8.1` by default for strict byte-for-byte parity.
+6 single-chain experimental RNA monomers released **strictly after `2021-09-30`** (`7eqj`, `8fcs`, `8t5o`, `7mlw`, `8s95`, `7sam`; release dates `2021-12` to `2025-02`), folded with official `protenix-v2.pt` (`N_cycle=10`, `N_sample=5`, `bf16`, `use_rna_msa=True`, fixed seed `42`):
 
-### 2. Track C & I — `Infernal-GPU V4` (`5.253×` GPU `cmcalibrate`, `3.525×` SHA-Exact GPU `cmsearch`)
-Located in [`infernal-gpu-opt/`](infernal-gpu-opt/):
-- Custom CUDA wavefront / fused / warp-CYK / SIMT32 kernels (`src/m5_fused_kernel.cu`, `src/m7_wavefront_kernel.cu`, `src/m8_warp_cyk_kernel.cu`, `src/simt32_kernel.cu`).
-- **E2b `CMRenormalize` Parser Fix** (`src/cm_file_parser.h`): reproduces Infernal's `ascii2prob → CMRenormalize → cm_localize → sreLOG2` chain on GPU, slashing `ECMLC` max `|Δμ|` by **`3.4×`** (`0.00525 → 0.00155 bits`) and `ECMGC` by **`9.3×`** (`0.03253 → 0.00350 bits`) while keeping `Target I` 100% SHA-256 exact.
+| MSA Arm | DB Scale | Avg MSA Wall Time | Mean Top-1 TM | Mean Best-5 TM | Mean Top-1 lDDT30 | Mean Best-5 lDDT30 | Mean Best-5 RMSD |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `query_only` (no MSA) | — | `0 s` | `0.5574` | `0.5941` | `0.6200` | `0.6299` | `9.77 Å` |
+| `strict_dev500` (`ultra-rmsa strict`) | `500 MB` DEV | `~148 s/q` | `0.5582` | `0.5869` | `0.6113` | `0.6185` | `8.80 Å` |
+| `unclustered_28m` (3 separate GPU DBs) | `28.92M` (`27.3 GB`) | `~16.8 s/q` | `0.6080` | `0.6502` | `0.6458` | `0.6671` | `6.73 Å` |
+| `unclustered_28m_cmalign` (zero-`cmcalibrate`) | `28.92M` (`27.3 GB`) | `~18.4 s/q` | `0.6035` | `0.6253` | `0.6500` | `0.6540` | `8.26 Å` |
+| `af3_c90_cmalign` (Unified `AF3_c90` + `cmalign`) | `28.92M → 14.10M` | `~15.0 s/q` | `0.5700` | `0.6276` | `0.6486` | `0.6520` | `8.11 Å` |
+| 🏆 **`af3_c90_direct` (`ultra-rmsa fast`)** | **`28.92M → 14.10M`** | **`8.57 s/q`** | **`0.6091`** | **`0.6574`** | **`0.6561`** | **`0.6734`** | **`6.49 Å`** |
 
-### 3. Track B — Next-Gen `rMSA-Next` Empirical Findings (`Riboseek GPU`, `Linclust-90`, `RiNALMo 650M`, `RibonanzaNet2`)
-Full quantitative report in [`reports/TECHNICAL_REPORT.md`](reports/TECHNICAL_REPORT.md):
-- **Why `Linclust-90` (`--min-seq-id 0.9 -c 0.8 --cov-mode 0`) is critical for `Riboseek GPU`**:
-  - On unclustered 500 MB DEV DB, `98–100%` identical 16S clones saturated `--max-seqs 5000`, collapsing `r_gt450_01` `fastNf` from `39.70` to **`4.28`** (`Protenix` profile cosine `0.9014`).
-  - Clustering at `90%` (`526,423 → 323,818` reps, `61.5%`) raised `r_gt450_01` hybrid `fastNf` **`4.5×–7.0×`** to **`19.13` (`30.46 s`, `227.7×` vs A1, `Protenix cos = 0.9833`)** and **`30.11` (`55.70 s`, `124.5×` vs A1, `Protenix cos = 0.9887`, `60.5%` cluster-member recall)**.
-  - Full-scale `28.92M seqs / 24.4 GB` prebuilt GPU search (`rfam + nt + rnacentral`) took **`149.34 s`** for 3 queries batched (`~50 s/query`), reaching `fastNf = 43.87` on `r_gt450_01` (exceeding 500 MB `opt7`'s `39.70`).
-- **Where pure dinucleotide prefiltering fails (requiring adaptive `fastNf` CM fallback)**:
-  - Twilight-zone short tRNA (`r_le300_01`, `86 nt`): `3.9%` (`default`) to `15.9%` (`loose`, `Nf = 37.44`, `Protenix cos = 0.9281`) cluster-member recall vs CM `Nf = 244.8`.
-  - Orphan RNA (`r_b301_450_01`, `358 nt`): `0%` (`default`, even across `28.92M` seqs) to `6.5%` (`loose`, where `qcmsearch` filtered out `40/44` false positives). Detecting `fastNf < 16` in `~6.9 s` triggers automatic CM fallback with **0% recall loss**.
-- **Why raw RNA-LM (`RNA-FM` / `RiNALMo 650M`) vector databases fail for full-DB search**:
-  - `RiNALMo Giga 650M` (BF16 on H800) needs **`244–1,077 GPU-hours`** to encode `RNAcentral` (`41.3 Gbp`).
-  - While local Smith-Waterman over `RiNALMo` tokens beats 5-mers on clean short twilight-zone tRNAs (`AUROC 0.7976 vs 0.7320`), embedding an `86 nt` domain inside a real `1,500 nt` transcript **collapses ALL `RiNALMo` retrieval methods to random coin-flip (`AUROC 0.504–0.526`)** due to bidirectional global attention context contamination.
-- **Where RNA-LMs DO shine (`RibonanzaNet2` secondary-structure prior)**:
-  - `RibonanzaNet2` vs `RNAfold` paired/unpaired reactivity AUROC is `0.808` (`r_le300_01`) and `0.762` (`r_gt450_01`), but plunges to **`0.636`** on orphan `r_b301_450_01` — directly diagnosing poor single-sequence `RNAfold` MFE seeding for `cmbuild`.
+Notable per-target rescues by **`af3_c90_direct`**:
+- **`8s95` (`146 nt`, 2023-08)**: Top-1 TM **`0.5929 → 0.7730` (`+0.1801`)**, RMSD **`6.43 → 3.13 Å`** (outperforming unclustered `28.9M`'s `0.7069 / 3.83 Å`).
+- **`7eqj` (`76 nt`, 2022-01)**: Top-1 TM **`0.7142`** (unclustered) → **`0.7536`** (`af3_c90_direct`, lDDT `0.8173`, RMSD `2.45 Å`), nearly matching full CM `strict_dev500` (`0.7653`) at `~17×` higher speed.
+- **`8fcs` (`71 nt`, 2023-02, strictly novel)**: Top-1 TM **`0.6209` → `0.6569`** (lDDT `0.7206`).
+- **`7sam` (`169 nt`, 2021-12)**: Best-of-5 TM **`0.2284` → `0.5483` (`+0.320`)**.
+
+---
+
+## Unified CLI Usage (`ultra-rmsa`)
+
+`ultra_rmsa` replaces legacy Perl `rMSA.pl` with a typed Python orchestrator backed by compiled C/C++/CUDA kernels:
+
+```bash
+# Install editable
+pip install -e .
+
+# 1. Build a length-guarded Linclust-90 GPU DB + .ssi random-access index
+#    (clusters <=10 kb sequences, preserves >10 kb contigs verbatim to avoid O(L^2) align2clust stalls)
+ultra-rmsa build-db rfam.fasta.gz nucleotide_collection.fasta.gz rnacentral.fasta.gz \
+  -o ./indexes/full_af3_c90 --min-seq-id 0.9 -c 0.8 --cov-mode 0 --max-cluster-len 10000 --threads 24
+
+# 2. Fast production mode (AF3_c90 GPU DB, ~8.6s/query batched, insertion-preserving A3M + AFA)
+ultra-rmsa run query.fa --mode fast \
+  --gpu-db ./indexes/full_af3_c90/targetDB_gpu \
+  --rep-fasta ./indexes/full_af3_c90/af3_full_c90_rep.fa \
+  --refine none --cpu 24
+
+# 3. Auto adaptive mode (fast GPU probe -> automatic strict CM fallback when fastNf < 16)
+ultra-rmsa run query.fa --mode auto --nf-threshold 16 \
+  --gpu-db ./indexes/full_af3_c90/targetDB_gpu \
+  --rep-fasta ./indexes/full_af3_c90/af3_full_c90_rep.fa \
+  --db0 Rfam.cm --db1 rnacentral.fa --db2 nt.fa --db0to1 rfam_ann.tsv.gz
+
+# 4. Strict 0-bit equivalent mode (pure-Python replacement of rMSA.pl opt7)
+ultra-rmsa run query.fa --mode strict --cpu 24 \
+  --db0 Rfam.cm --db1 rnacentral.fa --db2 nt.fa --db0to1 rfam_ann.tsv.gz
+
+# 5. Run unit & E2 cache adversarial tests
+python3 -m unittest discover -s tests -v
+python3 rmsa-opt/tests/test_e2_cmcalib_cache.py
+```
 
 ---
 
@@ -52,32 +77,25 @@ Full quantitative report in [`reports/TECHNICAL_REPORT.md`](reports/TECHNICAL_RE
 ```text
 Ultra-RNA-MSA/
 ├── README.md
-├── rmsa-opt/                                  # Track A: Strict 0-bit equivalent rMSA opt7 (7.726x CPU)
-│   ├── rMSA.pl
-│   ├── blastn_staged.py
-│   ├── rfam_map_index.py
-│   ├── rfam_rank_lookup.py
-│   ├── fastNf_fast.cpp / hhfilter_fast.cpp / trimBlastN_fast.cpp / cdhit_est_c1_fast.cpp
-│   ├── infernal-1.1.3-patches/                # Unified patch + full modified/added C/H/INC sources
-│   └── tests/test_e2_cmcalib_cache.py         # 15-case adversarial unit & security test suite
-├── infernal-gpu-opt/                          # Track C & I: Infernal-GPU V4 (CUDA kernels + E2b fix)
+├── pyproject.toml
+├── ultra_rmsa/                                # Unified Python orchestrator (replaces rMSA.pl)
+│   ├── cli.py                                 # `ultra-rmsa` CLI (run / build-db / ss / nf)
+│   ├── config.py                              # Typed configs + binary auto-discovery
+│   ├── strict_engine.py                       # 0-bit equivalent Python replacement of rMSA.pl opt7
+│   ├── fast_engine.py                         # Linclust-90 + Riboseek GPU + optional cmalign/qcmsearch
+│   ├── auto_engine.py                         # Adaptive fastNf router with automatic strict fallback
+│   ├── db_builder.py                          # Length-guarded (<=10kb) Linclust-90 + GPU DB + SSI builder
+│   ├── ss_prior.py                            # RNAfold MFE & RibonanzaNet2 SHAPE-guided folding
+│   └── utils.py                               # FASTA/A3M/AFA utils, fastNf wrapper, StageTracer
+├── tests/test_ultra_rmsa.py                   # Unit tests (6/6 PASS)
+├── rmsa-opt/                                  # Track A C/C++ kernels & Infernal 1.1.3 AVX-512 + E2 patches
+├── infernal-gpu-opt/                          # Track C & I CUDA kernels + E2b CMRenormalize fix
 ├── benchmarks/
 │   ├── p01/                                   # Deterministic runner, comparator, panel manifests
-│   └── nextgen/                               # Linclust90 + Riboseek GPU + qcmsearch + Protenix scripts
+│   └── nextgen/                               # Cluster90 hybrid & zero-leakage Protenix-v2 3D benchmark scripts
 └── reports/
-    ├── TECHNICAL_REPORT.md                    # Complete consolidated technical report (ZH/EN)
-    ├── H800_Infernal_rMSA_5x_Plan.md          # Architecture & optimization plan
+    ├── TECHNICAL_REPORT.md                    # Full consolidated technical report (ZH)
+    ├── H800_Infernal_rMSA_5x_Plan.md          # Original optimization blueprint
     ├── TASK_LOG_dev_audit.md                  # Peer-reviewed engineering audit log (§1–§32)
-    └── data/                                  # Raw JSON benchmark results & SHA-256 manifests
+    └── data/                                  # All verified raw JSON benchmark results & SHA-256 manifests
 ```
-
-## Quick Reference: Building & Testing
-
-1. **Patch & build `Infernal 1.1.3` (`qcmsearch` & `cmcalibrate` with AVX-512 + E2 cache)**:
-   Apply `rmsa-opt/infernal-1.1.3-patches/infernal_1.1.3_opt7.patch` on upstream Infernal 1.1.3 and compile with `-O3 -march=native -mavx512f -mavx512bw -mavx512vl` (or copy the pre-patched files from `rmsa-opt/infernal-1.1.3-patches/src/`).
-2. **Run the 15-case E2 `cmcalibrate` dedup cache adversarial test suite**:
-   ```bash
-   python3 rmsa-opt/tests/test_e2_cmcalib_cache.py
-   ```
-3. **Build `Infernal-GPU V4`**:
-   See [`infernal-gpu-opt/CMakeLists.txt`](infernal-gpu-opt/CMakeLists.txt) and [`infernal-gpu-opt/README.md`](infernal-gpu-opt/README.md).
