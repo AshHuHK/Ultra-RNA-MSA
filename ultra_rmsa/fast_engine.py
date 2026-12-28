@@ -80,11 +80,22 @@ def _detect_gpuserver_instances(namespace: str = "") -> List[Dict[str, object]]:
                 except ValueError:
                     pass
         if ns_val == (namespace or ""):
+            cuda_vis = ""
+            try:
+                env_raw = (pid_dir / "environ").read_bytes()
+                for item in env_raw.split(b"\x00"):
+                    if item.startswith(b"CUDA_VISIBLE_DEVICES="):
+                        cuda_vis = item.decode("utf-8", errors="replace").split("=", 1)[1]
+                        break
+            except OSError:
+                pass
             matches.append({
                 "pid": int(pid_dir.name),
                 "namespace": ns_val,
                 "max_seqs": k_val if k_val is not None else 300,
                 "db_arg": db_arg,
+                "cuda_visible_devices": cuda_vis,
+                "cmdline": argv,
             })
     return matches
 
@@ -460,24 +471,32 @@ def run_fast(
             search_cmd += ["--gpu", "1"]
         if dbs.gpu_target_split_db:
             search_cmd += ["--target-split-db", dbs.gpu_target_split_db]
+        gpu_server_prov: Optional[Dict[str, object]] = None
         if cfg.gpu_server:
-            if cfg.gpu_server_max_seqs is not None:
+            if cfg.allow_unverified_gpu_server and cfg.gpu_server_max_seqs is not None:
                 server_k = int(cfg.gpu_server_max_seqs)
+                gpu_server_prov = {"verified_live": False, "max_seqs": server_k, "namespace": cfg.gpu_server_namespace}
             else:
                 insts = _detect_gpuserver_instances(cfg.gpu_server_namespace)
                 if len(insts) != 1:
                     raise ValueError(
                         f"gpuserver pre-check failed: expected exactly 1 running gpuserver for "
                         f"namespace={cfg.gpu_server_namespace!r}, found {len(insts)} ({insts}). "
-                        "Provide unique live gpuserver or explicit gpu_server_max_seqs."
+                        "Live gpuserver instance + DB verification is mandatory in production."
                     )
                 inst = insts[0]
                 expected_db = dbs.gpu_target_split_db or dbs.gpu_target_db
-                if inst["db_arg"] and Path(str(inst["db_arg"])).resolve() != Path(expected_db).resolve():
+                if not inst["db_arg"] or Path(str(inst["db_arg"])).resolve() != Path(expected_db).resolve():
                     raise ValueError(
-                        f"gpuserver DB mismatch: live server serves {inst['db_arg']} != requested {expected_db}"
+                        f"gpuserver DB mismatch: live server serves {inst['db_arg']!r} != requested {expected_db!r}"
                     )
                 server_k = int(inst["max_seqs"])
+                if cfg.gpu_server_max_seqs is not None and int(cfg.gpu_server_max_seqs) != server_k:
+                    raise ValueError(
+                        f"gpuserver_max_seqs assertion mismatch: caller passed {cfg.gpu_server_max_seqs} "
+                        f"!= live gpuserver --max-seqs={server_k} (pid={inst['pid']})"
+                    )
+                gpu_server_prov = {"verified_live": True, **inst}
             if server_k < int(cfg.max_seqs):
                 raise ValueError(
                     f"gpuserver capacity mismatch: server --max-seqs={server_k} < requested client --max-seqs={cfg.max_seqs} "
@@ -807,6 +826,8 @@ def run_fast(
             "fastNf_bin_sha256": nf_meta["fastnf_bin_sha256"],
             "ss_meta": ss_meta,
             "timings": timings,
+            "gpu_server_provenance": gpu_server_prov,
+            "search_cmd": search_cmd,
             "wall_s": total_s,
         }
     finally:

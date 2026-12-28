@@ -171,7 +171,8 @@ class FastConfig:
     use_gpu: bool = True
     gpu_server: bool = False
     gpu_server_namespace: str = ""
-    gpu_server_max_seqs: Optional[int] = None  # Explicit server K capacity; auto-inspected from /proc if None
+    gpu_server_max_seqs: Optional[int] = None  # Optional assertion against live server K; live /proc check ALWAYS runs unless allow_unverified_gpu_server=True
+    allow_unverified_gpu_server: bool = False  # Test-only escape hatch; production MUST keep False
     gpu_sw: bool = False
     use_fast_exporter: bool = True  # Use O(1) binidx fast_resdb2a3m when targetDB.binidx exists
     require_fast_exporter: bool = False  # Fail closed if fast_resdb2a3m or .binidx is missing

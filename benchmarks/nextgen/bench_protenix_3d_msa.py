@@ -306,6 +306,9 @@ def predict_and_score(
     infer_s = time.perf_counter() - t0
 
     coords = pred["coordinate"].detach().float().cpu().numpy().astype(np.float64)  # [N_sample, N_atom, 3]
+    # Assert exact sample count, finite coordinates, and residue identity before saving/scoring
+    if coords.shape[0] != int(n_sample):
+        raise RuntimeError(f"{name}: predicted sample count {coords.shape[0]} != requested n_sample {n_sample}")
     c1_mask = np.array([str(a).strip() == "C1'" for a in atom_array.atom_name])
     c1_res_names = [str(r).strip() for r in atom_array.res_name[c1_mask]]
     seq_norm = [c for c in seq.upper().replace("T", "U")]
@@ -315,6 +318,8 @@ def predict_and_score(
         )
 
     c1_coords_full = coords[:, c1_mask, :]  # [N_sample, L_seq, 3] float64 in Angstroms
+    if not np.all(np.isfinite(c1_coords_full)):
+        raise ValueError(f"{name}: non-finite values found in predicted C1' coordinates")
     if eval_mask is not None:
         mask_arr = np.asarray(eval_mask, dtype=bool)
         if mask_arr.shape != (len(seq_norm),):
@@ -327,38 +332,45 @@ def predict_and_score(
 
     if c1_eval.shape[1] != len(ref_c1):
         raise ValueError(f"{name}: evaluated C1' count {c1_eval.shape[1]} != ref {len(ref_c1)}")
+    if not np.all(np.isfinite(ref_c1)):
+        raise ValueError(f"{name}: non-finite values found in reference C1' coordinates")
+
+    # Verify actual MSAModule consumption trace (Codex §33/§47 gate)
+    if len(recycle_trace) == 0:
+        raise RuntimeError(f"{name}: MSAModule sampler trace is empty (no recycles recorded)")
+    if any(int(t["in_rows"]) != msa_depth_pre for t in recycle_trace):
+        raise RuntimeError(f"{name}: MSAModule in_rows mismatch vs pre-forward msa_depth_pre={msa_depth_pre}: {recycle_trace}")
+    if a3m_path is not None and msa_depth_pre > 1:
+        if not any(bool(t["has_distinct_homologs"]) for t in recycle_trace):
+            raise RuntimeError(f"{name}: non-empty MSA (depth={msa_depth_pre}) had zero distinct homologs sampled in MSAModule")
 
     coords_meta: Optional[Dict[str, object]] = None
     if save_coords_path is not None:
         save_coords_path = Path(save_coords_path)
         save_coords_path.parent.mkdir(parents=True, exist_ok=True)
         np.save(save_coords_path, c1_coords_full, allow_pickle=False)
+        coords_sha = hashlib.sha256(save_coords_path.read_bytes()).hexdigest()
         coords_meta = {
             "path": str(save_coords_path),
             "shape": list(c1_coords_full.shape),
             "dtype": str(c1_coords_full.dtype),
             "units": "angstrom",
             "eval_indices": eval_indices.tolist(),
-            "sha256": hashlib.sha256(save_coords_path.read_bytes()).hexdigest(),
+            "sha256": coords_sha,
         }
 
-    # Extract per-sample unrounded confidence strictly from fixed field (ZERO silent fallback to ranking_score or 0.0!)
-    conf_field = None
+    # Extract per-sample unrounded confidence STRICTLY from fixed single field `summary_confidence.plddt`
+    # (Codex §47 gate: forbid second fallback source `pred.plddt.mean`, `ranking_score`, or 0.0!)
+    conf_field = "summary_confidence.plddt"
+    if "summary_confidence" not in pred or not isinstance(pred["summary_confidence"], list):
+        raise KeyError(f"{name}: missing required list 'summary_confidence' in Protenix output (fallback forbidden)")
+    if len(pred["summary_confidence"]) != int(n_sample):
+        raise RuntimeError(f"{name}: summary_confidence count {len(pred['summary_confidence'])} != n_sample {n_sample}")
     conf_vals: List[float] = []
-    if "summary_confidence" in pred and isinstance(pred["summary_confidence"], list):
-        if len(pred["summary_confidence"]) != coords.shape[0]:
-            raise RuntimeError(f"{name}: summary_confidence count {len(pred['summary_confidence'])} != {coords.shape[0]}")
-        if all(isinstance(sc, dict) and "plddt" in sc for sc in pred["summary_confidence"]):
-            conf_field = "summary_confidence.plddt"
-            conf_vals = [float(sc["plddt"]) for sc in pred["summary_confidence"]]
-        else:
-            raise KeyError(f"{name}: missing required 'plddt' key in summary_confidence (silent fallback forbidden)")
-    elif "plddt" in pred:
-        p_arr = pred["plddt"].detach().float().cpu().numpy()
-        conf_field = "pred.plddt.mean"
-        conf_vals = [float(p_arr[i].mean()) for i in range(coords.shape[0])]
-    else:
-        raise KeyError(f"{name}: no required 'plddt' confidence output found in Protenix prediction")
+    for si_c, sc_obj in enumerate(pred["summary_confidence"]):
+        if not isinstance(sc_obj, dict) or "plddt" not in sc_obj:
+            raise KeyError(f"{name}: sample {si_c} missing required 'plddt' key in summary_confidence (fallback forbidden)")
+        conf_vals.append(float(sc_obj["plddt"]))
 
     if any(not np.isfinite(v) for v in conf_vals):
         raise ValueError(f"{name}: non-finite confidence values in {conf_field}: {conf_vals}")
@@ -402,70 +414,146 @@ def predict_and_score(
     }
 
 
+def resolve_manifest_item(item: Dict[str, object], coords_root: Path, seed: int, arm_name: str) -> Dict[str, object]:
+    """Validate and resolve a manifest target entry (full entity seq, obs_mask, ref_c1, unique coords path)."""
+    pid = str(item["pdb"])
+    if "residue_map_path" in item and item["residue_map_path"]:
+        rmap = json.loads(Path(str(item["residue_map_path"])).read_text())
+        seq = str(rmap["full_entity_seq"]).upper().replace("T", "U")
+        eval_mask = np.asarray(rmap["obs_mask"], dtype=bool)
+        if "seq" in item and str(item["seq"]).upper().replace("T", "U") != seq:
+            raise ValueError(f"{pid}: manifest seq mismatches residue_map full_entity_seq")
+    else:
+        seq = str(item["seq"]).upper().replace("T", "U")
+        if "obs_mask" in item and item["obs_mask"] is not None:
+            eval_mask = np.asarray(item["obs_mask"], dtype=bool)
+        else:
+            eval_mask = np.ones(len(seq), dtype=bool)
+    if eval_mask.shape != (len(seq),):
+        raise ValueError(f"{pid}: obs_mask shape {eval_mask.shape} != ({len(seq)},)")
+    ref_p = Path(str(item["c1_npy"]))
+    if not ref_p.exists():
+        raise FileNotFoundError(f"{pid}: missing ref_c1 npy: {ref_p}")
+    ref_c1 = np.load(ref_p)
+    if int(eval_mask.sum()) != len(ref_c1):
+        raise ValueError(f"{pid}: sum(obs_mask)={int(eval_mask.sum())} != len(ref_c1)={len(ref_c1)}")
+    save_coords_path = (coords_root / arm_name / f"{pid}_seed{int(seed)}.npy").resolve()
+    return {
+        "pid": pid,
+        "seq": seq,
+        "eval_mask": eval_mask,
+        "ref_c1": ref_c1,
+        "ref_c1_sha256": hashlib.sha256(ref_p.read_bytes()).hexdigest(),
+        "save_coords_path": save_coords_path,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--manifest", type=Path, required=True, help="JSON list of {pdb, L, seq, c1_npy, arms: {arm_name: a3m_path_or_null}}")
+    ap.add_argument("--manifest", type=Path, required=True, help="JSON list of {pdb, seq/residue_map_path, obs_mask?, c1_npy, arms: {arm_name: a3m_path_or_null}}")
     ap.add_argument("--out-json", type=Path, required=True)
+    ap.add_argument("--coords-dir", type=Path, default=None, help="Directory for unique per-(target, arm, seed) float64 C1' .npy archival (default: <out-json dir>/coords)")
     ap.add_argument("--model-name", default="protenix-v2")
     ap.add_argument("--ckpt", type=Path, default=PROTENIX_ROOT / "checkpoint/protenix-v2.pt")
     ap.add_argument("--n-cycle", type=int, default=10)
     ap.add_argument("--n-sample", type=int, default=5)
     ap.add_argument("--dtype", default="bf16", choices=("bf16", "fp32"))
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--seeds", type=str, default="", help="Optional comma-separated paired seeds (overrides --seed)")
+    ap.add_argument("--dry-run", action="store_true", help="Validate full manifest, masks, reference arrays, A3M files, and unique coord paths without loading GPU model")
     args = ap.parse_args()
+
+    seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()] if args.seeds.strip() else [int(args.seed)]
+    items = json.loads(args.manifest.read_text())
+    work_dir = args.out_json.parent
+    work_dir.mkdir(parents=True, exist_ok=True)
+    coords_root = args.coords_dir if args.coords_dir is not None else (work_dir / "coords")
+
+    # Pre-validate EVERY (target, arm, seed) entry & enforce strict unique coordinate paths BEFORE any inference!
+    seen_coord_paths: set[Path] = set()
+    validated_plan = []
+    for item in items:
+        for arm_name, a3m_str in item["arms"].items():
+            a3m_p = Path(a3m_str) if a3m_str else None
+            if a3m_p is not None and (not a3m_p.exists() or a3m_p.stat().st_size == 0):
+                raise FileNotFoundError(f"{item['pdb']} arm={arm_name}: missing/empty A3M {a3m_p}")
+            for sd in seeds:
+                entry = resolve_manifest_item(item, coords_root, sd, arm_name)
+                cp = entry["save_coords_path"]
+                if cp in seen_coord_paths:
+                    raise ValueError(f"Duplicate save_coords_path collision detected: {cp}")
+                seen_coord_paths.add(cp)
+                validated_plan.append((item, arm_name, a3m_p, sd, entry))
+
+    print(f"Validated manifest: {len(items)} targets x {len(seeds)} seeds -> {len(validated_plan)} unique (target, arm, seed) jobs, 0 path collisions.", flush=True)
+    if args.dry_run:
+        return 0
 
     device = torch.device("cuda:0")
     t_ld = time.perf_counter()
     model, cfg = build_protenix_model(args.model_name, args.ckpt, device=device, dtype=args.dtype)
     print(f"Loaded {args.model_name} ({args.dtype}) on {torch.cuda.get_device_name(0)} in {time.perf_counter()-t_ld:.2f}s", flush=True)
 
-    items = json.loads(args.manifest.read_text())
-    work_dir = args.out_json.parent
-    work_dir.mkdir(parents=True, exist_ok=True)
-
     results = {
         "model_name": args.model_name,
         "ckpt": str(args.ckpt),
+        "ckpt_sha256": hashlib.sha256(args.ckpt.read_bytes()).hexdigest(),
+        "use_template": False,
+        "confidence_field": "summary_confidence.plddt",
         "n_cycle": args.n_cycle,
         "n_sample": args.n_sample,
         "dtype": args.dtype,
-        "seed": args.seed,
+        "seeds": seeds,
+        "coords_dir": str(coords_root.resolve()),
         "targets": {},
     }
 
     arm_agg: Dict[str, Dict[str, List[float]]] = {}
     for item in items:
-        pid = item["pdb"]
-        seq = item["seq"].upper().replace("T", "U")
-        ref_c1 = np.load(item["c1_npy"])
-        print(f"\n=== Target {pid} (L={len(seq)}, date={item.get('release_date', '?')}) ===", flush=True)
-        t_res = {"L": len(seq), "release_date": item.get("release_date", ""), "arms": {}}
+        pid = str(item["pdb"])
+        base_entry = resolve_manifest_item(item, coords_root, seeds[0], next(iter(item["arms"])))
+        print(f"\n=== Target {pid} (full_L={len(base_entry['seq'])}, obs_L={int(base_entry['eval_mask'].sum())}, date={item.get('release_date', '?')}) ===", flush=True)
+        t_res = {
+            "L": len(base_entry["seq"]),
+            "obs_L": int(base_entry["eval_mask"].sum()),
+            "needs_mask": bool(int(base_entry["eval_mask"].sum()) < len(base_entry["seq"])),
+            "ref_c1_sha256": base_entry["ref_c1_sha256"],
+            "release_date": item.get("release_date", ""),
+            "arms": {},
+        }
         for arm_name, a3m_str in item["arms"].items():
             a3m_p = Path(a3m_str) if a3m_str else None
-            m = predict_and_score(
-                model, cfg, f"{pid}_{arm_name}", seq, ref_c1, a3m_p, work_dir,
-                n_cycle=args.n_cycle, n_sample=args.n_sample, seed=args.seed, dtype=args.dtype,
-            )
-            t_res["arms"][arm_name] = m
+            per_seed = {}
+            for sd in seeds:
+                entry = resolve_manifest_item(item, coords_root, sd, arm_name)
+                m = predict_and_score(
+                    model, cfg, f"{pid}_{arm_name}_s{sd}", entry["seq"], entry["ref_c1"], a3m_p, work_dir,
+                    n_cycle=args.n_cycle, n_sample=args.n_sample, seed=sd, dtype=args.dtype,
+                    eval_mask=entry["eval_mask"], save_coords_path=entry["save_coords_path"],
+                )
+                assert m["confidence_field"] == "summary_confidence.plddt"
+                assert len(m["samples"]) == args.n_sample
+                assert m["coords_meta"] is not None and Path(m["coords_meta"]["path"]).exists()
+                per_seed[str(sd)] = m
+                print(
+                    f"  {arm_name:22s} s={sd:3d}: msa={m['msa_depth_fed']:5d} | "
+                    f"top1 TM={m['top1_by_plddt']['tm']:.4f} lDDT={m['top1_by_plddt']['lddt30']:.4f} RMSD={m['top1_by_plddt']['rmsd']:5.2f} pLDDT={m['top1_by_plddt']['plddt']:.4f} | "
+                    f"best5 TM={m['best_of_5']['tm']:.4f} | infer={m['infer_s']:.1f}s",
+                    flush=True,
+                )
+            t_res["arms"][arm_name] = per_seed[str(seeds[0])] if len(seeds) == 1 else {"per_seed": per_seed}
             arm_agg.setdefault(arm_name, {"top1_tm": [], "best_tm": [], "top1_lddt": [], "best_lddt": [], "top1_rmsd": [], "best_rmsd": []})
-            arm_agg[arm_name]["top1_tm"].append(m["top1_by_plddt"]["tm"])
-            arm_agg[arm_name]["best_tm"].append(m["best_of_5"]["tm"])
-            arm_agg[arm_name]["top1_lddt"].append(m["top1_by_plddt"]["lddt30"])
-            arm_agg[arm_name]["best_lddt"].append(m["best_of_5"]["lddt30"])
-            arm_agg[arm_name]["top1_rmsd"].append(m["top1_by_plddt"]["rmsd"])
-            arm_agg[arm_name]["best_rmsd"].append(m["best_of_5"]["rmsd"])
-            print(
-                f"  {arm_name:22s}: msa={m['msa_depth_fed']:5d} | "
-                f"top1 TM={m['top1_by_plddt']['tm']:.4f} lDDT={m['top1_by_plddt']['lddt30']:.4f} RMSD={m['top1_by_plddt']['rmsd']:5.2f} | "
-                f"best5 TM={m['best_of_5']['tm']:.4f} lDDT={m['best_of_5']['lddt30']:.4f} RMSD={m['best_of_5']['rmsd']:5.2f} | "
-                f"infer={m['infer_s']:.1f}s",
-                flush=True,
-            )
+            arm_agg[arm_name]["top1_tm"].append(float(np.mean([per_seed[str(sd)]["top1_by_plddt"]["tm"] for sd in seeds])))
+            arm_agg[arm_name]["best_tm"].append(float(np.mean([per_seed[str(sd)]["best_of_5"]["tm"] for sd in seeds])))
+            arm_agg[arm_name]["top1_lddt"].append(float(np.mean([per_seed[str(sd)]["top1_by_plddt"]["lddt30"] for sd in seeds])))
+            arm_agg[arm_name]["best_lddt"].append(float(np.mean([per_seed[str(sd)]["best_of_5"]["lddt30"] for sd in seeds])))
+            arm_agg[arm_name]["top1_rmsd"].append(float(np.mean([per_seed[str(sd)]["top1_by_plddt"]["rmsd"] for sd in seeds])))
+            arm_agg[arm_name]["best_rmsd"].append(float(np.mean([per_seed[str(sd)]["best_of_5"]["rmsd"] for sd in seeds])))
         results["targets"][pid] = t_res
 
     summary = {}
     for arm, vals in arm_agg.items():
-        summary[arm] = {k: round(float(np.mean(v)), 4) for k, v in vals.items()}
+        summary[arm] = {k: float(np.mean(v)) for k, v in vals.items()}
     results["summary_mean"] = summary
     print("\n=== SUMMARY MEAN ACROSS TARGETS ===")
     print(json.dumps(summary, indent=2), flush=True)

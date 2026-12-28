@@ -688,19 +688,43 @@ class TestUltraRMSAUtils(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ae.load_verified_release(d / "alpha")
 
-            # 5. fast_engine gpuserver server-K guard + native dedup member policy parity
+            # 5. fast_engine gpuserver live-instance guard + server-K guard + native dedup member policy parity
             qfa = d / "q_srv.fa"
             qfa.write_text(">q_srv\nACGUACGU\n")
             with patch("ultra_rmsa.fast_engine.subprocess.run") as mock_sub:
-                with self.assertRaises(ValueError):
-                    fe.run_fast(
-                        qfa,
-                        DatabaseConfig(gpu_target_db=str(d / "t")),
-                        cfg=FastConfig(gpu_server=True, gpu_server_max_seqs=250, max_seqs=500),
-                        tools=tools,
-                        output_prefix=d / "srv_out",
-                    )
-                self.assertEqual(mock_sub.call_count, 1)  # Stopped BEFORE search!
+                # Manual gpu_server_max_seqs MUST NOT bypass live instance check unless allow_unverified_gpu_server=True!
+                with patch("ultra_rmsa.fast_engine._detect_gpuserver_instances", return_value=[]):
+                    with self.assertRaises(ValueError):
+                        fe.run_fast(
+                            qfa,
+                            DatabaseConfig(gpu_target_db=str(d / "t")),
+                            cfg=FastConfig(gpu_server=True, gpu_server_max_seqs=5000, max_seqs=500),
+                            tools=tools,
+                            output_prefix=d / "srv_out_nolive",
+                        )
+                # Live server capacity mismatch must be rejected BEFORE search
+                fake_live = [{"pid": 99999, "namespace": "", "max_seqs": 250, "db_arg": str(d / "t"), "cuda_visible_devices": "0", "cmdline": ["riboseek", "gpuserver", str(d / "t")]}]
+                with patch("ultra_rmsa.fast_engine._detect_gpuserver_instances", return_value=fake_live):
+                    with self.assertRaises(ValueError):
+                        fe.run_fast(
+                            qfa,
+                            DatabaseConfig(gpu_target_db=str(d / "t")),
+                            cfg=FastConfig(gpu_server=True, max_seqs=500),
+                            tools=tools,
+                            output_prefix=d / "srv_out",
+                        )
+                # Live server DB mismatch must be rejected BEFORE search
+                fake_wrong_db = [{"pid": 99999, "namespace": "", "max_seqs": 5000, "db_arg": str(d / "q"), "cuda_visible_devices": "0", "cmdline": ["riboseek", "gpuserver", str(d / "q")]}]
+                with patch("ultra_rmsa.fast_engine._detect_gpuserver_instances", return_value=fake_wrong_db):
+                    with self.assertRaises(ValueError):
+                        fe.run_fast(
+                            qfa,
+                            DatabaseConfig(gpu_target_db=str(d / "t")),
+                            cfg=FastConfig(gpu_server=True, max_seqs=500),
+                            tools=tools,
+                            output_prefix=d / "srv_out_db",
+                        )
+                self.assertEqual(mock_sub.call_count, 3)  # All 3 stopped right after createdb, BEFORE search!
 
             deduped = fe._dedup_native_a3m_records([
                 ("q", "ACGU"),
@@ -727,6 +751,73 @@ class TestUltraRMSAUtils(unittest.TestCase):
                 self.assertNotEqual(pe.returncode, 0, f"Extra case {extra_case} unexpectedly returned 0!")
                 leftover = [p.name for p in eout.iterdir() if p.is_file()]
                 self.assertEqual(leftover, [], f"Extra case {extra_case} left partial files: {leftover}")
+
+    def test_s48_protenix_entry_mask_contract_and_strict_plddt(self):
+        import json, subprocess, sys
+        import numpy as np
+
+        bench_py = Path(__file__).resolve().parents[1] / "benchmarks" / "nextgen" / "bench_protenix_3d_msa.py"
+        if not bench_py.exists():
+            self.skipTest("bench_protenix_3d_msa.py not found")
+        src = bench_py.read_text()
+        # Verify fallback confidence source pred.plddt.mean is completely removed from executable code (Codex §47 gate)
+        code_lines = "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
+        self.assertNotIn("pred.plddt.mean", code_lines)
+        self.assertIn("summary_confidence.plddt", code_lines)
+        self.assertIn("eval_mask=entry[\"eval_mask\"]", code_lines)
+        self.assertIn("save_coords_path=entry[\"save_coords_path\"]", code_lines)
+
+        # Dry-run actual CLI entry with missing-residue obs_mask + duplicate collision rejection
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            ref = np.zeros((4, 3), dtype=np.float64)
+            np.save(d / "ref.npy", ref)
+            rmap = {"full_entity_seq": "ACGUAC", "obs_mask": [True, False, True, True, False, True]}
+            (d / "rmap.json").write_text(json.dumps(rmap))
+            a3m = d / "a.a3m"
+            a3m.write_text(">q\nACGUAC\n>h1\nACGUAC\n")
+            man_ok = [{"pdb": "t1", "residue_map_path": str(d / "rmap.json"), "c1_npy": str(d / "ref.npy"), "arms": {"query_only": None, "fast": str(a3m)}}]
+            (d / "man_ok.json").write_text(json.dumps(man_ok))
+            # Use protenix env python if torch or ml_collections is absent in current interpreter
+            py_exe = sys.executable
+            try:
+                import torch  # noqa: F401
+                import ml_collections  # noqa: F401
+            except ImportError:
+                cands = [
+                    Path("/inspire/ssd/project/sais-lifescience/public/linzq_hzh/gx/envs/protenix/bin/python"),
+                    Path("/opt/conda/envs/protenix/bin/python"),
+                ]
+                found = next((str(c) for c in cands if c.exists()), "")
+                if not found:
+                    self.skipTest("protenix env not available for CLI dry-run")
+                py_exe = found
+            p_ok = subprocess.run(
+                [py_exe, str(bench_py), "--manifest", str(d / "man_ok.json"), "--out-json", str(d / "out.json"), "--seeds", "42,101", "--dry-run"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
+            self.assertIn("4 unique (target, arm, seed) jobs, 0 path collisions", p_ok.stdout)
+
+            # Bad mask sum (!= len(ref_c1)) MUST fail non-zero
+            (d / "rmap_bad.json").write_text(json.dumps({"full_entity_seq": "ACGUAC", "obs_mask": [True, True, True, False, False, False]}))
+            man_bad = [{"pdb": "t1", "residue_map_path": str(d / "rmap_bad.json"), "c1_npy": str(d / "ref.npy"), "arms": {"query_only": None}}]
+            (d / "man_bad.json").write_text(json.dumps(man_bad))
+            p_bad = subprocess.run(
+                [py_exe, str(bench_py), "--manifest", str(d / "man_bad.json"), "--out-json", str(d / "out_bad.json"), "--dry-run"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_bad.returncode, 0)
+
+            # Duplicate target/arm/seed coord path collision MUST fail non-zero
+            man_dup = [man_ok[0], man_ok[0]]
+            (d / "man_dup.json").write_text(json.dumps(man_dup))
+            p_dup = subprocess.run(
+                [py_exe, str(bench_py), "--manifest", str(d / "man_dup.json"), "--out-json", str(d / "out_dup.json"), "--dry-run"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_dup.returncode, 0)
+            self.assertIn("collision", p_dup.stderr.lower())
 
 
 if __name__ == "__main__":
