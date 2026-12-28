@@ -595,6 +595,122 @@ class TestUltraRMSAUtils(unittest.TestCase):
             self.assertNotEqual(p_st.returncode, 0)
             self.assertIn("Stale binidx", p_st.stderr)
 
+    def test_s44_contract_hardening_exporter_fast_and_cross_prefix(self):
+        import json, struct, subprocess
+        from unittest.mock import patch
+        from ultra_rmsa import auto_engine as ae
+        from ultra_rmsa import fast_engine as fe
+
+        tools = ToolPaths()
+        if not tools.fast_resdb2a3m_bin or not Path(tools.fast_resdb2a3m_bin).exists():
+            self.skipTest("fast_resdb2a3m binary not present")
+
+        def make_mmseqs_db(path: Path, records: list[str], dtype: int = 1) -> None:
+            data = b""
+            idx_lines = []
+            for i, s in enumerate(records):
+                rec = (s.encode() + b"\n\0") if s else b"\0"
+                idx_lines.append(f"{i}\t{len(data)}\t{len(rec)}\n")
+                data += rec
+            path.write_bytes(data)
+            path.with_suffix(".index").write_text("".join(idx_lines))
+            path.with_suffix(".dbtype").write_bytes(struct.pack("<I", dtype))
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            long_acc = "LONG_ACC_" + ("X" * 310)
+            make_mmseqs_db(d / "q", ["ACGT", "TTTT"], 1)
+            make_mmseqs_db(d / "q_h", ["qa", "qb"], 12)
+            make_mmseqs_db(d / "t", ["ACGT", "TTTT"], 1)
+            make_mmseqs_db(d / "t_h", [long_acc + " desc", "beta"], 12)
+            subprocess.run([tools.fast_resdb2a3m_bin, "build-index", str(d / "t")], check=True, stdout=subprocess.DEVNULL)
+
+            rs = [
+                "0\t12\t1.000\t0.001\t0\t3\t4\t0\t3\t4\t4M",
+                "1\t12\t1.000\t0.001\t0\t3\t4\t0\t3\t4\t4M",
+            ]
+            # 1. Healthy reference + >256-byte target header token preservation + JSON denominators
+            make_mmseqs_db(d / "res", rs, 5)
+            p_ok = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(d / "out_ok"), "--mode", "all", "--verify-sha"],
+                capture_output=True, text=True, check=True,
+            )
+            meta = json.loads(p_ok.stdout)
+            self.assertEqual(meta["total_raw_intervals"], 2)
+            self.assertEqual(meta["total_unique_targets"], 2)
+            self.assertIn(long_acc, (d / "out_ok" / "qa.afa").read_text())
+
+            # 2. Valid empty_NUL record (1-byte NUL for 0-hit query) succeeds with [2, 1]
+            make_mmseqs_db(d / "res", [rs[0], ""], 5)
+            subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(d / "out_empty"), "--mode", "all"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(len(parse_fasta(d / "out_empty" / "qb.afa")), 1)
+
+            # 3. All 6 Codex §43 malformed contract controls MUST fail non-zero!
+            for case in ("missing_last_index", "bad_index_tail", "duplicate_key", "target_length", "missing_NUL", "output_path_occupied"):
+                make_mmseqs_db(d / "res", rs, 5)
+                idx_p = d / "res.index"
+                orig = idx_p.read_text().splitlines(keepends=True)
+                out_p = d / f"out_{case}"
+                if case == "missing_last_index":
+                    idx_p.write_text(orig[0])
+                elif case == "bad_index_tail":
+                    idx_p.write_text(orig[0] + "1\t")
+                elif case == "duplicate_key":
+                    idx_p.write_text(orig[0] + "0" + orig[1][1:])
+                elif case == "target_length":
+                    make_mmseqs_db(d / "res", [rs[0], rs[1].replace("\t4\t4M", "\t5\t4M")], 5)
+                elif case == "missing_NUL":
+                    (d / "res").write_bytes((d / "res").read_bytes()[:-1] + b"\n")
+                elif case == "output_path_occupied":
+                    out_p.write_text("occupied")
+                pr = subprocess.run(
+                    [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(out_p), "--mode", "all"],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(pr.returncode, 0, f"Malformed case {case} unexpectedly returned 0!")
+
+            # 4. auto_engine.load_verified_release MUST reject cross-prefix pointer swap & wrong query SHA
+            for name in ("alpha", "beta"):
+                sd = d / f"src_{name}"
+                sd.mkdir()
+                sp = sd / name
+                for ext in ("afa", "a3m"):
+                    sp.with_suffix(f".{ext}").write_text(f">{name}\nACGU\n")
+                ae._publish_arm_outputs(sp, d / name, {"query_sha256": f"sha_{name}"}, "FAST_DEFAULT_HIT", versioned=True)
+                v = ae.load_verified_release(d / name, expected_query_sha256=f"sha_{name}")
+                self.assertEqual(v["prefix"], str((d / name).resolve()))
+            with self.assertRaises(ValueError):
+                ae.load_verified_release(d / "alpha", expected_query_sha256="sha_wrong")
+            (d / "alpha.current.json").write_bytes((d / "beta.current.json").read_bytes())
+            with self.assertRaises(ValueError):
+                ae.load_verified_release(d / "alpha")
+
+            # 5. fast_engine gpuserver server-K guard + native dedup member policy parity
+            qfa = d / "q_srv.fa"
+            qfa.write_text(">q_srv\nACGUACGU\n")
+            with patch("ultra_rmsa.fast_engine.subprocess.run") as mock_sub:
+                with self.assertRaises(ValueError):
+                    fe.run_fast(
+                        qfa,
+                        DatabaseConfig(gpu_target_db=str(d / "t")),
+                        cfg=FastConfig(gpu_server=True, gpu_server_max_seqs=250, max_seqs=500),
+                        tools=tools,
+                        output_prefix=d / "srv_out",
+                    )
+                self.assertEqual(mock_sub.call_count, 1)  # Stopped BEFORE search!
+
+            deduped = fe._dedup_native_a3m_records([
+                ("q", "ACGU"),
+                ("T1\t20\t0.8\t1e-2", "ACGU"),
+                ("T1\t50\t0.9\t1e-8", "ACGA"),
+                ("T2\t30\t0.8\t1e-4", "ACGG"),
+            ])
+            self.assertEqual([h.split("\t")[0] for h, _ in deduped], ["q", "T1", "T2"])
+            self.assertEqual(deduped[1][1], "ACGA")  # Keeps better evalue/bits hit!
+
 
 if __name__ == "__main__":
     unittest.main()

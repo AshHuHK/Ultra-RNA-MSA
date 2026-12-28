@@ -171,8 +171,10 @@ class FastConfig:
     use_gpu: bool = True
     gpu_server: bool = False
     gpu_server_namespace: str = ""
+    gpu_server_max_seqs: Optional[int] = None  # Explicit server K capacity; auto-inspected from /proc if None
     gpu_sw: bool = False
     use_fast_exporter: bool = True  # Use O(1) binidx fast_resdb2a3m when targetDB.binidx exists
+    require_fast_exporter: bool = False  # Fail closed if fast_resdb2a3m or .binidx is missing
     export_mode: str = "dedup"  # "dedup" (best hit per target) or "all" (result2msa multi-interval parity)
     max_seqs: int = 5000
     evalue: str = "1e-3"

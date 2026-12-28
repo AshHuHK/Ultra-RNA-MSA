@@ -469,19 +469,105 @@ static bool pread_exact(int fd, char* buf, size_t len, uint64_t off) {
     return true;
 }
 
-// Read all records from a small MMseqs DB (query DB or query header DB)
-static bool load_small_mmseqs_db(const std::string& prefix, std::vector<std::string>& out_by_key) {
+static bool parse_u64_strict(const std::string& tok, uint64_t& out) {
+    if (tok.empty()) return false;
+    uint64_t v = 0;
+    for (char c : tok) {
+        if (c < '0' || c > '9') return false;
+        uint64_t d = static_cast<uint64_t>(c - '0');
+        if (v > (std::numeric_limits<uint64_t>::max() - d) / 10) return false;
+        v = v * 10 + d;
+    }
+    out = v;
+    return true;
+}
+
+static bool parse_i32_strict(const std::string& tok, int& out) {
+    if (tok.empty()) return false;
+    size_t idx = 0;
+    try {
+        long long v = std::stoll(tok, &idx, 10);
+        if (idx != tok.size()) return false;
+        if (v < std::numeric_limits<int>::min() || v > std::numeric_limits<int>::max()) return false;
+        out = static_cast<int>(v);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+static bool parse_double_strict(const std::string& tok, double& out) {
+    if (tok.empty()) return false;
+    size_t idx = 0;
+    try {
+        double v = std::stod(tok, &idx);
+        if (idx != tok.size() || !std::isfinite(v)) return false;
+        out = v;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+static bool split_index_line_3u64(const std::string& line, uint64_t& a, uint64_t& b, uint64_t& c) {
+    std::vector<std::string> toks;
+    size_t i = 0, n = line.size();
+    while (i < n) {
+        while (i < n && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r')) i++;
+        if (i >= n) break;
+        size_t j = i;
+        while (j < n && line[j] != ' ' && line[j] != '\t' && line[j] != '\r') j++;
+        toks.emplace_back(line, i, j - i);
+        i = j;
+    }
+    if (toks.size() != 3) return false;
+    return parse_u64_strict(toks[0], a) && parse_u64_strict(toks[1], b) && parse_u64_strict(toks[2], c);
+}
+
+// Read all records from a small MMseqs DB (query DB or query header DB) with strict index parsing
+static bool load_small_mmseqs_db(const std::string& prefix, std::vector<std::string>& out_by_key,
+                                 std::vector<uint8_t>& present) {
     std::ifstream idx(prefix + ".index");
     if (!idx) return false;
+    struct stat st{};
+    if (stat(prefix.c_str(), &st) != 0) return false;
+    uint64_t dsz = static_cast<uint64_t>(st.st_size);
     int fd = ::open(prefix.c_str(), O_RDONLY);
     if (fd < 0) return false;
-    uint32_t key; uint64_t off, len;
-    while (idx >> key >> off >> len) {
-        if (key >= out_by_key.size()) out_by_key.resize(key + 1);
-        std::string s(len, '\0');
-        if (len > 0 && !pread_exact(fd, &s[0], len, off)) { ::close(fd); return false; }
+    std::string line;
+    while (std::getline(idx, line)) {
+        uint64_t key64 = 0, off = 0, len = 0;
+        if (!split_index_line_3u64(line, key64, off, len) || key64 > 0x7FFFFFFFULL) {
+            std::fprintf(stderr, "Malformed line in %s.index: '%s'\n", prefix.c_str(), line.c_str());
+            ::close(fd);
+            return false;
+        }
+        if (off > dsz || len > dsz - off || len == 0) {
+            std::fprintf(stderr, "Out-of-bounds or empty record in %s.index for key=%llu\n",
+                         prefix.c_str(), (unsigned long long)key64);
+            ::close(fd);
+            return false;
+        }
+        uint32_t key = static_cast<uint32_t>(key64);
+        if (key >= out_by_key.size()) {
+            out_by_key.resize(key + 1);
+            present.resize(key + 1, 0);
+        }
+        if (present[key]) {
+            std::fprintf(stderr, "Duplicate key %u in %s.index\n", key, prefix.c_str());
+            ::close(fd);
+            return false;
+        }
+        std::string s(static_cast<size_t>(len), '\0');
+        if (!pread_exact(fd, &s[0], static_cast<size_t>(len), off)) { ::close(fd); return false; }
+        if (s.back() != '\0') {
+            std::fprintf(stderr, "Missing trailing NUL terminator in %s for key=%u\n", prefix.c_str(), key);
+            ::close(fd);
+            return false;
+        }
         while (!s.empty() && (s.back() == '\0' || s.back() == '\n' || s.back() == '\r')) s.pop_back();
         out_by_key[key] = std::move(s);
+        present[key] = 1;
     }
     ::close(fd);
     return true;
@@ -530,6 +616,10 @@ struct ResDbReader {
             cur += take;
         }
         return true;
+    }
+
+    uint64_t total_size() const {
+        return cum_sizes.empty() ? 0 : cum_sizes.back();
     }
 
     ~ResDbReader() {
@@ -711,6 +801,7 @@ int main(int argc, char** argv) {
     bool also_dna_afa = false;
     bool verify_sha = false;
     bool sort_io = true;
+    bool allow_sparse = false;
     int threads = 8;
 
     for (int i = 6; i < argc; i++) {
@@ -720,6 +811,7 @@ int main(int argc, char** argv) {
         else if (a == "--also-dna-afa") also_dna_afa = true;
         else if (a == "--verify-sha") verify_sha = true;
         else if (a == "--no-sort-io") sort_io = false;
+        else if (a == "--allow-sparse") allow_sparse = true;
         else if (a == "--threads" && i + 1 < argc) threads = std::max(1, std::atoi(argv[++i]));
         else { std::fprintf(stderr, "Unknown arg: %s\n", a.c_str()); return 2; }
     }
@@ -749,8 +841,13 @@ int main(int argc, char** argv) {
     ::posix_fadvise(thdr_fd, 0, 0, POSIX_FADV_RANDOM);
 
     std::vector<std::string> q_seqs, q_hdrs;
-    if (!load_small_mmseqs_db(qdb, q_seqs) || !load_small_mmseqs_db(qdb + "_h", q_hdrs)) {
+    std::vector<uint8_t> q_present, qh_present;
+    if (!load_small_mmseqs_db(qdb, q_seqs, q_present) || !load_small_mmseqs_db(qdb + "_h", q_hdrs, qh_present)) {
         std::fprintf(stderr, "Failed to load query DB: %s\n", qdb.c_str());
+        return 1;
+    }
+    if (q_present != qh_present) {
+        std::fprintf(stderr, "FATAL: query DB and query header DB key sets do not match\n");
         return 1;
     }
 
@@ -772,33 +869,91 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Read resDB.index and ensure EVERY query in qDB produces an output (even 0-hit orphan queries!)
+    // Strictly parse resDB.index: reject partial/malformed lines, duplicate keys, out-of-bounds
+    // offsets, unknown keys, or missing query keys (unless explicit --allow-sparse is given).
+    // Valid 0-hit queries MUST be represented as a 1-byte NUL record in resDB.
     struct ResEntry { uint32_t qkey; uint64_t off; size_t len; bool has_rec; };
     std::vector<ResEntry> q_entries;
     {
         std::unordered_set<uint32_t> seen_q;
         std::ifstream ridx(rdb + ".index");
         if (!ridx) { std::fprintf(stderr, "Failed to open %s.index\n", rdb.c_str()); return 1; }
-        uint32_t qk; uint64_t off; size_t len;
-        while (ridx >> qk >> off >> len) {
-            q_entries.push_back({qk, off, len, true});
-            seen_q.insert(qk);
+        std::string line;
+        size_t lineno = 0;
+        const uint64_t res_total = res_reader.total_size();
+        while (std::getline(ridx, line)) {
+            lineno++;
+            uint64_t qk64 = 0, off = 0, len = 0;
+            if (!split_index_line_3u64(line, qk64, off, len) || qk64 > 0x7FFFFFFFULL) {
+                std::fprintf(stderr, "FATAL malformed line %zu in %s.index: '%s'\n",
+                             lineno, rdb.c_str(), line.c_str());
+                return 1;
+            }
+            uint32_t qk = static_cast<uint32_t>(qk64);
+            if (qk >= q_present.size() || !q_present[qk]) {
+                std::fprintf(stderr, "FATAL unknown query key %u in %s.index\n", qk, rdb.c_str());
+                return 1;
+            }
+            if (!seen_q.insert(qk).second) {
+                std::fprintf(stderr, "FATAL duplicate query key %u in %s.index\n", qk, rdb.c_str());
+                return 1;
+            }
+            if (len == 0 || off > res_total || len > res_total - off) {
+                std::fprintf(stderr, "FATAL invalid record range for qkey=%u in %s.index (off=%llu len=%llu total=%llu)\n",
+                             qk, rdb.c_str(), (unsigned long long)off, (unsigned long long)len, (unsigned long long)res_total);
+                return 1;
+            }
+            q_entries.push_back({qk, off, static_cast<size_t>(len), true});
         }
-        for (uint32_t qk_all = 0; qk_all < q_seqs.size(); qk_all++) {
-            if (!q_seqs[qk_all].empty() && !seen_q.count(qk_all)) {
+        if (ridx.bad()) {
+            std::fprintf(stderr, "FATAL I/O error reading %s.index\n", rdb.c_str());
+            return 1;
+        }
+        for (uint32_t qk_all = 0; qk_all < q_present.size(); qk_all++) {
+            if (q_present[qk_all] && !seen_q.count(qk_all)) {
+                if (!allow_sparse) {
+                    std::fprintf(stderr, "FATAL missing query key %u in %s.index (strict completeness enforced)\n",
+                                 qk_all, rdb.c_str());
+                    return 1;
+                }
                 q_entries.push_back({qk_all, 0, 0, false});
             }
         }
     }
 
-    ::mkdir(out_dir.c_str(), 0755);
+    if (::mkdir(out_dir.c_str(), 0755) != 0) {
+        if (errno == EEXIST) {
+            struct stat st_out{};
+            if (stat(out_dir.c_str(), &st_out) != 0 || !S_ISDIR(st_out.st_mode)) {
+                std::fprintf(stderr, "FATAL output path exists and is not a directory: %s\n", out_dir.c_str());
+                return 1;
+            }
+        } else {
+            std::fprintf(stderr, "FATAL failed to create output directory %s: %s\n",
+                         out_dir.c_str(), std::strerror(errno));
+            return 1;
+        }
+    }
 
     std::vector<std::string> json_items;
+    std::vector<std::string> created_outputs;
+    bool export_committed = false;
+    struct CleanupGuard {
+        std::vector<std::string>& paths;
+        bool& committed;
+        ~CleanupGuard() {
+            if (!committed) {
+                for (const auto& p : paths) ::unlink(p.c_str());
+            }
+        }
+    } cleanup_guard{created_outputs, export_committed};
     size_t total_rows_exported = 0;
+    size_t total_raw_intervals = 0;
+    size_t total_unique_targets = 0;
     size_t total_pread_bytes = 0;
 
     for (const auto& qe : q_entries) {
-        if (qe.qkey >= q_seqs.size() || qe.qkey >= q_hdrs.size()) {
+        if (qe.qkey >= q_seqs.size() || qe.qkey >= q_hdrs.size() || !q_present[qe.qkey]) {
             std::fprintf(stderr, "Query key %u out of range\n", qe.qkey);
             return 1;
         }
@@ -806,30 +961,52 @@ int main(int argc, char** argv) {
         std::string qname = q_hdrs[qe.qkey];
         size_t sp = qname.find_first_of(" \t");
         if (sp != std::string::npos) qname = qname.substr(0, sp);
+        if (qname.empty() || qname == "." || qname == ".." || qname.find('/') != std::string::npos) {
+            std::fprintf(stderr, "FATAL invalid query name '%s' for qkey=%u\n", qname.c_str(), qe.qkey);
+            return 1;
+        }
 
         std::string qseq_rna = q_seqs[qe.qkey];
         std::string qseq_dna = qseq_rna;
         for (char& ch : qseq_rna) ch = to_rna_upper(ch);
         for (char& ch : qseq_dna) ch = to_trackb_dna_char(ch);
         const int qlen_actual = static_cast<int>(qseq_rna.size());
+        if (qlen_actual <= 0) {
+            std::fprintf(stderr, "FATAL empty query sequence for qkey=%u (%s)\n", qe.qkey, qname.c_str());
+            return 1;
+        }
 
         std::string payload;
-        if (qe.has_rec && qe.len > 0) {
+        if (qe.has_rec) {
+            if (qe.len == 0) {
+                std::fprintf(stderr, "FATAL zero-length resDB record for qkey=%u\n", qe.qkey);
+                return 1;
+            }
             if (!res_reader.read_record(qe.off, qe.len, payload)) {
                 std::fprintf(stderr, "Failed to read resDB record for qkey=%u\n", qe.qkey);
                 return 1;
             }
+            if (payload.empty() || payload.back() != '\0') {
+                std::fprintf(stderr, "FATAL missing trailing NUL terminator in resDB record for qkey=%u\n", qe.qkey);
+                return 1;
+            }
+            size_t first_nul = payload.find('\0');
+            if (first_nul != payload.size() - 1) {
+                std::fprintf(stderr, "FATAL embedded NUL byte at offset %zu in resDB record for qkey=%u\n",
+                             first_nul, qe.qkey);
+                return 1;
+            }
         }
 
-        // Parse alignment lines
+        // Parse alignment lines (excluding the single verified trailing NUL terminator)
         std::vector<AlnRow> rows;
         const char* p = payload.data();
-        const char* end = p + payload.size();
+        const char* end = payload.empty() ? p : (p + payload.size() - 1);
         size_t line_idx = 0;
         while (p < end) {
             const char* nl = static_cast<const char*>(std::memchr(p, '\n', static_cast<size_t>(end - p)));
             const char* lend = nl ? nl : end;
-            while (lend > p && (lend[-1] == '\0' || lend[-1] == '\r')) lend--;
+            while (lend > p && lend[-1] == '\r') lend--;
             if (lend > p) {
                 // Split by '\t'
                 std::vector<std::string> cols;
@@ -847,24 +1024,27 @@ int main(int argc, char** argv) {
                     return 1;
                 }
                 AlnRow r;
-                r.tkey = static_cast<uint32_t>(std::stoul(cols[0]));
-                r.bits = std::stod(cols[1]);
-                r.seqid = std::stod(cols[2]);
-                r.evalue = std::stod(cols[3]);
-                if (!std::isfinite(r.bits) || !std::isfinite(r.seqid) || !std::isfinite(r.evalue)) {
-                    std::fprintf(stderr, "Non-finite score/evalue in resDB line\n");
+                uint64_t tk64 = 0;
+                if (!parse_u64_strict(cols[0], tk64) || tk64 > 0x7FFFFFFFULL ||
+                    !parse_double_strict(cols[1], r.bits) ||
+                    !parse_double_strict(cols[2], r.seqid) ||
+                    !parse_double_strict(cols[3], r.evalue) ||
+                    !parse_i32_strict(cols[4], r.qStart0) ||
+                    !parse_i32_strict(cols[5], r.qEnd0) ||
+                    !parse_i32_strict(cols[6], r.qLen) ||
+                    !parse_i32_strict(cols[7], r.tStart0) ||
+                    !parse_i32_strict(cols[8], r.tEnd0) ||
+                    !parse_i32_strict(cols[9], r.tLen)) {
+                    std::fprintf(stderr, "FATAL non-numeric or invalid field in resDB line for qkey=%u\n", qe.qkey);
                     return 1;
                 }
-                r.qStart0 = std::stoi(cols[4]);
-                r.qEnd0 = std::stoi(cols[5]);
-                r.qLen = std::stoi(cols[6]);
-                r.tStart0 = std::stoi(cols[7]);
-                r.tEnd0 = std::stoi(cols[8]);
-                r.tLen = std::stoi(cols[9]);
+                r.tkey = static_cast<uint32_t>(tk64);
                 r.cigar = std::move(cols.back());
                 r.orig_idx = line_idx++;
-                if (r.qLen != qlen_actual) {
-                    std::fprintf(stderr, "qLen mismatch in resDB: %d != %d\n", r.qLen, qlen_actual);
+                if (r.qLen != qlen_actual || r.qStart0 < 0 || r.qStart0 >= qlen_actual ||
+                    r.qEnd0 < 0 || r.qEnd0 >= qlen_actual) {
+                    std::fprintf(stderr, "qLen/qCoords mismatch in resDB: q=%d..%d qLen=%d actual=%d\n",
+                                 r.qStart0, r.qEnd0, r.qLen, qlen_actual);
                     return 1;
                 }
                 rows.push_back(std::move(r));
@@ -896,6 +1076,7 @@ int main(int argc, char** argv) {
                 continue;
             }
             const auto& he = hdr_idx.entries[tk];
+            if (he.length == 0 || he.length > (1u << 20)) { hdr_err = 1; continue; }
             size_t take = std::min<size_t>(he.length, 256);
             char hbuf[257];
             if (!pread_exact(thdr_fd, hbuf, take, he.offset)) { hdr_err = 1; continue; }
@@ -904,11 +1085,35 @@ int main(int argc, char** argv) {
                    hbuf[tok_end] != '\n' && hbuf[tok_end] != '\r' && hbuf[tok_end] != '\0') {
                 tok_end++;
             }
-            rows[i].acc.assign(hbuf, tok_end);
+            if (tok_end == take && take < he.length) {
+                // Header first token exceeds 256 bytes: read complete header record so token is never truncated!
+                std::string full_h(he.length, '\0');
+                if (!pread_exact(thdr_fd, &full_h[0], he.length, he.offset)) { hdr_err = 1; continue; }
+                size_t ft = 0;
+                while (ft < full_h.size() && full_h[ft] != ' ' && full_h[ft] != '\t' &&
+                       full_h[ft] != '\n' && full_h[ft] != '\r' && full_h[ft] != '\0') {
+                    ft++;
+                }
+                if (ft == 0) { hdr_err = 1; continue; }
+                rows[i].acc.assign(full_h.data(), ft);
+            } else {
+                if (tok_end == 0) { hdr_err = 1; continue; }
+                rows[i].acc.assign(hbuf, tok_end);
+            }
         }
         if (hdr_err) {
             std::fprintf(stderr, "FATAL header pread/lookup error for query %s\n", qname.c_str());
             return 1;
+        }
+
+        // Compute explicit pre-filter denominators (raw intervals & unique target accessions)
+        const size_t q_raw_intervals = rows.size();
+        size_t q_unique_targets = 0;
+        {
+            std::unordered_set<std::string> uniq_acc;
+            uniq_acc.reserve(rows.size() * 2 + 16);
+            for (const auto& r : rows) uniq_acc.insert(r.acc);
+            q_unique_targets = uniq_acc.size();
         }
 
         // Apply mode: "all" preserves resDB order; "dedup" sorts deterministically & deduplicates by target acc
@@ -972,6 +1177,12 @@ int main(int argc, char** argv) {
                 continue;
             }
             int t_seq_len = static_cast<int>(se.length - 2); // strip trailing \n\0
+            if (r.tLen != t_seq_len) {
+                errs[i] = "tLen mismatch in resDB: resDB.tLen=" + std::to_string(r.tLen) +
+                          " != targetDB len=" + std::to_string(t_seq_len);
+                any_err = 1;
+                continue;
+            }
             int t_lo = std::min(r.tStart0, r.tEnd0);
             int t_hi = std::max(r.tStart0, r.tEnd0);
             if (t_lo < 0 || t_hi >= t_seq_len) {
@@ -1020,12 +1231,20 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        // Write .a3m, .afa, and optional .dna.afa
+        // Write .a3m, .afa, and optional .dna.afa with strict open/write/flush/close + stat verification
         {
-            std::ofstream fa3m(out_dir + "/" + qname + ".a3m", std::ios::binary);
-            std::ofstream fafa(out_dir + "/" + qname + ".afa", std::ios::binary);
+            const std::string p_a3m = out_dir + "/" + qname + ".a3m";
+            const std::string p_afa = out_dir + "/" + qname + ".afa";
+            const std::string p_dna = out_dir + "/" + qname + ".dna.afa";
+            std::ofstream fa3m(p_a3m, std::ios::binary | std::ios::trunc);
+            std::ofstream fafa(p_afa, std::ios::binary | std::ios::trunc);
             std::ofstream fdna;
-            if (also_dna_afa) fdna.open(out_dir + "/" + qname + ".dna.afa", std::ios::binary);
+            if (also_dna_afa) fdna.open(p_dna, std::ios::binary | std::ios::trunc);
+            if (!fa3m.is_open() || !fafa.is_open() || (also_dna_afa && !fdna.is_open())) {
+                std::fprintf(stderr, "FATAL failed to open output files for query %s in %s\n",
+                             qname.c_str(), out_dir.c_str());
+                return 1;
+            }
 
             fa3m << '>' << qname << '\n' << qseq_rna << '\n';
             fafa << '>' << qname << '\n' << qseq_rna << '\n';
@@ -1036,15 +1255,42 @@ int main(int argc, char** argv) {
                 fafa << '>' << out_hdrs[i] << '\n' << out_afas[i] << '\n';
                 if (also_dna_afa) fdna << '>' << out_hdrs[i] << '\n' << out_dnas[i] << '\n';
             }
+
+            fa3m.flush(); fa3m.close();
+            fafa.flush(); fafa.close();
+            if (also_dna_afa) { fdna.flush(); fdna.close(); }
+            if (!fa3m || !fafa || (also_dna_afa && !fdna)) {
+                std::fprintf(stderr, "FATAL write/flush/close error on output files for query %s\n", qname.c_str());
+                return 1;
+            }
+
+            auto verify_out = [](const std::string& path) -> bool {
+                struct stat st{};
+                return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
+            };
+            if (!verify_out(p_a3m) || !verify_out(p_afa) || (also_dna_afa && !verify_out(p_dna))) {
+                std::fprintf(stderr, "FATAL output verification failed for query %s\n", qname.c_str());
+                return 1;
+            }
+            created_outputs.push_back(p_a3m);
+            created_outputs.push_back(p_afa);
+            if (also_dna_afa) created_outputs.push_back(p_dna);
         }
         total_rows_exported += nk;
+        total_raw_intervals += q_raw_intervals;
+        total_unique_targets += q_unique_targets;
         total_pread_bytes += q_pread_bytes;
         std::ostringstream jss;
         jss << "{\"query\": \"" << qname << "\", \"rows\": " << (nk + 1)
-            << ", \"hits\": " << nk << ", \"pread_bytes\": " << q_pread_bytes << "}";
+            << ", \"hits\": " << nk
+            << ", \"raw_intervals\": " << q_raw_intervals
+            << ", \"unique_targets\": " << q_unique_targets
+            << ", \"retained_rows\": " << nk
+            << ", \"pread_bytes\": " << q_pread_bytes << "}";
         json_items.push_back(jss.str());
     }
 
+    export_committed = true;
     ::close(tseq_fd);
     ::close(thdr_fd);
     double elapsed_s = now_sec() - t_start;
@@ -1056,9 +1302,11 @@ int main(int argc, char** argv) {
     uint64_t d_rbytes = (rbytes1 >= rbytes0) ? (rbytes1 - rbytes0) : 0;
     std::printf(
         "{\"mode\": \"%s\", \"sort_io\": %s, \"queries\": %zu, \"total_hits\": %zu, "
+        "\"total_raw_intervals\": %zu, \"total_unique_targets\": %zu, \"total_retained_rows\": %zu, "
         "\"logical_slice_mb\": %.3f, \"proc_rchar_mb\": %.3f, \"proc_read_bytes_mb\": %.3f, "
         "\"ru_minflt\": %ld, \"ru_majflt\": %ld, \"wall_s\": %.4f, \"per_query\": [",
         mode.c_str(), sort_io ? "true" : "false", q_entries.size(), total_rows_exported,
+        total_raw_intervals, total_unique_targets, total_rows_exported,
         total_pread_bytes / 1048576.0, d_rchar / 1048576.0, d_rbytes / 1048576.0,
         d_minflt, d_majflt, elapsed_s
     );

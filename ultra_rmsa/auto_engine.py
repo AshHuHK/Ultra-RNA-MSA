@@ -24,7 +24,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional, Sequence
 
 from .config import AutoConfig, DatabaseConfig, ToolPaths
 from .fast_engine import run_fast
@@ -94,21 +94,40 @@ def _prefix_writer_lock(prefix: Path) -> Iterator[None]:
             os.close(fd)
 
 
-def load_verified_release(prefix: Path) -> Dict[str, object]:
+def load_verified_release(
+    prefix: Path,
+    expected_query_sha256: Optional[str] = None,
+    required_roles: Sequence[str] = (".afa",),
+) -> Dict[str, object]:
     """Read `<prefix>.current.json` (or `<prefix>.auto_manifest.json`) once and verify every digest.
 
-    Verifies pointer <-> manifest release_id match, required primary `.afa` role,
-    non-empty primary `.afa`, release-dir confinement, byte size, and SHA-256 of every file.
+    Strictly binds requested prefix, expected immutable releases root (`.<stem>.releases/<release_id>`),
+    pointer <-> manifest prefix/release_id/release_dir/route/query_sha256 parity, required artifact
+    roles, non-empty primary `.afa`, release-dir confinement, byte size, and SHA-256 of every file.
     """
     prefix = Path(prefix).resolve()
+    expected_releases_root = (prefix.parent / f".{prefix.name}.releases").resolve()
     ptr_p = Path(f"{prefix}.current.json")
     expected_rel_id: Optional[str] = None
     expected_rel_dir: Optional[Path] = None
     if ptr_p.exists():
         ptr = json.loads(ptr_p.read_text())
-        expected_rel_id = ptr["release_id"]
+        expected_rel_id = ptr.get("release_id")
+        if not isinstance(expected_rel_id, str) or not expected_rel_id or "/" in expected_rel_id or expected_rel_id in (".", ".."):
+            raise ValueError(f"Invalid release_id in pointer {ptr_p}: {expected_rel_id!r}")
+        if "prefix" in ptr and Path(ptr["prefix"]).resolve() != prefix:
+            raise ValueError(
+                f"Cross-prefix pointer mismatch: requested={prefix} vs ptr.prefix={ptr['prefix']}"
+            )
         expected_rel_dir = Path(ptr["release_dir"]).resolve()
-        man_p = expected_rel_dir / "manifest.json"
+        if expected_rel_dir.parent != expected_releases_root or expected_rel_dir.name != expected_rel_id:
+            raise ValueError(
+                f"Release dir {expected_rel_dir} is not bound to requested prefix {prefix} "
+                f"(expected {expected_releases_root / expected_rel_id})"
+            )
+        man_p = (expected_rel_dir / "manifest.json").resolve()
+        if "manifest_path" in ptr and Path(ptr["manifest_path"]).resolve() != man_p:
+            raise ValueError(f"Pointer manifest_path mismatch: {ptr['manifest_path']} != {man_p}")
         if not man_p.exists():
             raise FileNotFoundError(f"Release manifest missing: {man_p}")
         actual_man_sha = sha256_file(man_p)
@@ -121,11 +140,42 @@ def load_verified_release(prefix: Path) -> Dict[str, object]:
             raise ValueError(
                 f"Cross-generation release_id mismatch: ptr={expected_rel_id} vs manifest={manifest.get('release_id')}"
             )
+        if Path(str(manifest.get("prefix", ""))).resolve() != prefix:
+            raise ValueError(
+                f"Cross-prefix manifest mismatch: requested={prefix} vs manifest.prefix={manifest.get('prefix')}"
+            )
+        if Path(str(manifest.get("release_dir", ""))).resolve() != expected_rel_dir:
+            raise ValueError(
+                f"Release dir mismatch between pointer and manifest: {expected_rel_dir} vs {manifest.get('release_dir')}"
+            )
+        if not isinstance(manifest.get("route"), str) or not manifest.get("route") or manifest.get("route") != ptr.get("route"):
+            raise ValueError(
+                f"Route mismatch between pointer and manifest: ptr={ptr.get('route')!r} vs manifest={manifest.get('route')!r}"
+            )
+        if expected_query_sha256 is not None:
+            if manifest.get("query_sha256") != expected_query_sha256:
+                raise ValueError(
+                    f"Query SHA-256 mismatch in manifest: {manifest.get('query_sha256')} != {expected_query_sha256}"
+                )
+            if "query_sha256" in ptr and ptr.get("query_sha256") != expected_query_sha256:
+                raise ValueError(
+                    f"Query SHA-256 mismatch in pointer: {ptr.get('query_sha256')} != {expected_query_sha256}"
+                )
     else:
         man_p = Path(f"{prefix}.auto_manifest.json")
         if not man_p.exists():
             raise FileNotFoundError(f"No release pointer or manifest found for prefix {prefix}")
         manifest = json.loads(man_p.read_text())
+        if Path(str(manifest.get("prefix", ""))).resolve() != prefix:
+            raise ValueError(
+                f"Cross-prefix flat manifest mismatch: requested={prefix} vs manifest.prefix={manifest.get('prefix')}"
+            )
+        if not isinstance(manifest.get("route"), str) or not manifest.get("route"):
+            raise ValueError(f"Missing route in manifest {man_p}")
+        if expected_query_sha256 is not None and manifest.get("query_sha256") != expected_query_sha256:
+            raise ValueError(
+                f"Query SHA-256 mismatch in manifest: {manifest.get('query_sha256')} != {expected_query_sha256}"
+            )
 
     verified_files: Dict[str, str] = {}
     for entry in manifest["files"]:
@@ -133,8 +183,14 @@ def load_verified_release(prefix: Path) -> Dict[str, object]:
         if suf in verified_files:
             raise ValueError(f"Duplicate artifact role '{suf}' in manifest {man_p}")
         fp = Path(entry["path"]).resolve()
-        if expected_rel_dir is not None and not fp.is_relative_to(expected_rel_dir):
-            raise ValueError(f"Artifact path escapes immutable release_dir: {fp} not in {expected_rel_dir}")
+        if expected_rel_dir is not None:
+            if not fp.is_relative_to(expected_rel_dir):
+                raise ValueError(f"Artifact path escapes immutable release_dir: {fp} not in {expected_rel_dir}")
+            if not fp.name.startswith(prefix.name):
+                raise ValueError(f"Artifact filename {fp.name} does not match prefix stem {prefix.name}")
+        else:
+            if fp.parent != prefix.parent or not fp.name.startswith(prefix.name):
+                raise ValueError(f"Flat artifact {fp} is not bound to prefix {prefix}")
         if not fp.exists():
             raise FileNotFoundError(f"Published artifact missing: {fp}")
         if fp.stat().st_size != int(entry["bytes"]):
@@ -144,13 +200,18 @@ def load_verified_release(prefix: Path) -> Dict[str, object]:
             raise ValueError(f"SHA-256 mismatch for {fp}: {actual_sha} != {entry['sha256']}")
         verified_files[suf] = str(fp)
 
+    for role in required_roles:
+        if role not in verified_files:
+            raise ValueError(f"Manifest {man_p} missing required role {role!r}")
     if ".afa" not in verified_files or Path(verified_files[".afa"]).stat().st_size == 0:
         raise ValueError(f"Manifest {man_p} missing required non-empty primary .afa role")
 
     return {
+        "prefix": str(prefix),
         "route": manifest["route"],
         "release_id": manifest.get("release_id"),
         "release_dir": manifest.get("release_dir"),
+        "query_sha256": manifest.get("query_sha256"),
         "manifest_path": str(man_p),
         "files_by_suffix": verified_files,
         "manifest": manifest,
@@ -216,6 +277,7 @@ def _publish_versioned_release(
             })
 
         man_path = rel_dir / "manifest.json"
+        q_sha = res.get("query_sha256")
         man_obj = {
             "schema_version": 2,
             "publish_mode": "immutable_versioned",
@@ -223,6 +285,7 @@ def _publish_versioned_release(
             "release_id": release_id,
             "release_dir": str(rel_dir),
             "prefix": str(final_prefix),
+            "query_sha256": q_sha,
             "committed_at_ns": time.time_ns(),
             "files": file_entries,
         }
@@ -236,10 +299,12 @@ def _publish_versioned_release(
         man_sha = sha256_file(man_path)
         ptr_obj = {
             "schema_version": 2,
+            "prefix": str(final_prefix),
             "route": route,
             "release_id": release_id,
             "release_dir": str(rel_dir),
             "release_prefix": rel_prefix_str,
+            "query_sha256": q_sha,
             "manifest_path": str(man_path),
             "manifest_sha256": man_sha,
             "committed_at_ns": man_obj["committed_at_ns"],
@@ -255,11 +320,20 @@ def _publish_versioned_release(
         try:
             _fsync_dir(final_prefix.parent)
         except OSError as sync_err:
-            # Pointer already replaced: NEVER delete rel_dir! Re-read & report ambiguous durability.
-            verified_state = ptr_dst.exists()
+            # Pointer already replaced: NEVER delete rel_dir! Re-verify live pointer & report unverified durability.
+            reread_rel_id = None
+            reread_ok = False
+            try:
+                v_live = load_verified_release(final_prefix, expected_query_sha256=q_sha if isinstance(q_sha, str) else None)
+                reread_rel_id = v_live.get("release_id")
+                reread_ok = (reread_rel_id == release_id)
+            except Exception:
+                reread_ok = False
             raise RuntimeError(
-                f"Pointer os.replace succeeded for {release_id} (ptr_exists={verified_state}) "
-                f"but parent dir fsync failed: {sync_err}. Do NOT assume rollback; re-read pointer."
+                f"Pointer os.replace succeeded for {release_id} "
+                f"(durability_status=UNVERIFIED_PARENT_DIR_FSYNC, reread_verified={reread_ok}, "
+                f"live_release_id={reread_rel_id}) but parent dir fsync failed: {sync_err}. "
+                "Do NOT assume rollback; new release directory preserved, re-read pointer before retrying."
             ) from sync_err
     except Exception:
         ptr_tmp.unlink(missing_ok=True)
@@ -322,6 +396,7 @@ def _publish_clean_flat_outputs(
             "publish_mode": "clean_flat",
             "route": route,
             "prefix": final_prefix_str,
+            "query_sha256": res.get("query_sha256"),
             "committed_at_ns": time.time_ns(),
             "files": [
                 {"suffix": suf, "path": str(dst), "bytes": sz, "sha256": fsha}
@@ -382,6 +457,7 @@ def run_auto(
     # Transactional overwrites ALWAYS use immutable versioned release + single pointer swap
     # serialized under a per-prefix single-writer advisory lock!
     use_versioned = bool(cfg.versioned_publish or cfg.allow_overwrite)
+    q_sha = sha256_file(query_fasta) if query_fasta.exists() else None
     t0 = time.monotonic()
 
     with _prefix_writer_lock(final_prefix):
@@ -400,6 +476,7 @@ def run_auto(
             fast_dir.mkdir()
             fast_prefix = fast_dir / final_prefix.name
             r_fast = run_fast(query_fasta, dbs, cfg=cfg.fast_cfg, tools=tools, output_prefix=fast_prefix)
+            r_fast["query_sha256"] = q_sha
             if float(r_fast["fastNf"]) >= cfg.nf_threshold:
                 out = _publish_arm_outputs(fast_prefix, final_prefix, r_fast, route="FAST_DEFAULT_HIT", versioned=use_versioned)
                 out["route"] = "FAST_DEFAULT_HIT"
@@ -415,6 +492,7 @@ def run_auto(
                 loose_prefix = loose_dir / final_prefix.name
                 loose_cfg = replace(cfg.fast_cfg, sensitivity="loose", max_seqs=10000, evalue="10")
                 r_loose = run_fast(query_fasta, dbs, cfg=loose_cfg, tools=tools, output_prefix=loose_prefix)
+                r_loose["query_sha256"] = q_sha
                 if float(r_loose["fastNf"]) >= cfg.nf_threshold:
                     out = _publish_arm_outputs(loose_prefix, final_prefix, r_loose, route="FAST_LOOSE_HIT", versioned=use_versioned)
                     out["route"] = "FAST_LOOSE_HIT"
@@ -438,6 +516,7 @@ def run_auto(
             strict_dir.mkdir()
             strict_prefix = strict_dir / final_prefix.name
             r_strict = run_strict(query_fasta, dbs, cfg=cfg.strict_cfg, tools=tools, output_prefix=strict_prefix)
+            r_strict["query_sha256"] = q_sha
             out = _publish_arm_outputs(strict_prefix, final_prefix, r_strict, route="STRICT_CM_FALLBACK", versioned=use_versioned)
             out["route"] = "STRICT_CM_FALLBACK"
             out["probe_default_nf"] = r_fast["fastNf"]

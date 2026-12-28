@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -46,6 +47,67 @@ class HitRecord:
         return resolve_relative_strand(
             self.qstart, self.qend, self.tstart, self.tend, explicit_strand=self.explicit_strand
         )
+
+
+def _detect_gpuserver_max_seqs(namespace: str = "") -> Optional[int]:
+    """Inspect local /proc/*/cmdline to detect running riboseek gpuserver --max-seqs capacity."""
+    proc_root = Path("/proc")
+    if not proc_root.exists():
+        return None
+    for pid_dir in proc_root.iterdir():
+        if not pid_dir.name.isdigit():
+            continue
+        try:
+            raw = (pid_dir / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if not raw or b"gpuserver" not in raw:
+            continue
+        argv = [tok.decode("utf-8", errors="replace") for tok in raw.split(b"\x00") if tok]
+        if "gpuserver" not in argv:
+            continue
+        ns_val = ""
+        k_val: Optional[int] = None
+        for i, tok in enumerate(argv):
+            if tok == "--gpu-server-namespace" and i + 1 < len(argv):
+                ns_val = argv[i + 1]
+            elif tok == "--max-seqs" and i + 1 < len(argv):
+                try:
+                    k_val = int(argv[i + 1])
+                except ValueError:
+                    pass
+        if ns_val == (namespace or ""):
+            return k_val if k_val is not None else 300
+    return None
+
+
+def _dedup_native_a3m_records(
+    a3m_recs: List[Tuple[str, str]],
+) -> List[Tuple[str, str]]:
+    """Apply deterministic dedup-by-target-accession policy matching fast_resdb2a3m --mode dedup."""
+    if len(a3m_recs) <= 1:
+        return a3m_recs
+    q_rec = a3m_recs[0]
+    scored: List[Tuple[Tuple[float, float, str, int], Tuple[str, str]]] = []
+    for idx, (hdr, seq) in enumerate(a3m_recs[1:]):
+        toks = hdr.split("\t")
+        acc = toks[0].split()[0] if toks else hdr.split()[0]
+        try:
+            # result2msa mode 6 header: acc \t bits \t seqid \t evalue ...
+            bits = float(toks[1]) if len(toks) >= 4 else 0.0
+            ev = float(toks[3]) if len(toks) >= 4 else 1.0
+        except ValueError:
+            bits, ev = 0.0, 1.0
+        scored.append(((ev, -bits, acc, idx), (hdr, seq)))
+    scored.sort(key=lambda item: item[0])
+    out = [q_rec]
+    seen = set()
+    for (_, _, acc, _), rec in scored:
+        if acc in seen:
+            continue
+        seen.add(acc)
+        out.append(rec)
+    return out
 
 
 def _find_a3m_by_seq(a3m_dir: Path, q_seq: str) -> Tuple[Optional[Path], List[Tuple[str, str]]]:
@@ -380,6 +442,17 @@ def run_fast(
         if dbs.gpu_target_split_db:
             search_cmd += ["--target-split-db", dbs.gpu_target_split_db]
         if cfg.gpu_server:
+            server_k = (
+                cfg.gpu_server_max_seqs
+                if cfg.gpu_server_max_seqs is not None
+                else _detect_gpuserver_max_seqs(cfg.gpu_server_namespace)
+            )
+            if server_k is not None and int(server_k) < int(cfg.max_seqs):
+                raise ValueError(
+                    f"gpuserver capacity mismatch: server --max-seqs={server_k} < requested client --max-seqs={cfg.max_seqs} "
+                    f"(namespace={cfg.gpu_server_namespace!r}); restart gpuserver with --max-seqs >= {cfg.max_seqs} "
+                    "or disable gpu_server to prevent upstream truncation."
+                )
             search_cmd += ["--gpu-server", "1"]
             if cfg.gpu_server_namespace:
                 search_cmd += ["--gpu-server-namespace", cfg.gpu_server_namespace]
@@ -392,8 +465,11 @@ def run_fast(
         out_a3m = Path(f"{prefix}.a3m")
         ss_meta: Dict[str, object] = {}
 
+        if cfg.export_mode not in ("dedup", "all"):
+            raise ValueError(f"Unsupported export_mode: {cfg.export_mode!r} (expected 'dedup' or 'all')")
+
         # Fast path: when refine == "none" and O(1) binidx + fast_resdb2a3m exist,
-        # bypass BOTH convertalis and result2msa completely (~100x faster post-processing)!
+        # bypass BOTH convertalis and result2msa completely (~70-80x faster post-processing)!
         use_fast_exp = (
             cfg.refine == "none"
             and cfg.use_fast_exporter
@@ -402,12 +478,21 @@ def run_fast(
             and Path(f"{dbs.gpu_target_db}.binidx").exists()
             and Path(f"{dbs.gpu_target_db}_h.binidx").exists()
         )
+        if cfg.refine == "none" and cfg.require_fast_exporter and not use_fast_exp:
+            raise RuntimeError(
+                "require_fast_exporter=True but fast_resdb2a3m binary or targetDB(.binidx/_h.binidx) is missing "
+                f"(bin={tools.fast_resdb2a3m_bin}, db={dbs.gpu_target_db})"
+            )
+
+        raw_intervals_n = 0
+        unique_targets_n = 0
+        export_path_tag = "fast_resdb2a3m" if use_fast_exp else "native_result2msa"
 
         if use_fast_exp:
             tm0 = time.monotonic()
             exp_dir = wdir / "fast_exp"
             exp_dir.mkdir(exist_ok=True)
-            subprocess.run(
+            exp_proc = subprocess.run(
                 [
                     tools.fast_resdb2a3m_bin,
                     "export",
@@ -421,16 +506,29 @@ def run_fast(
                     "--threads",
                     str(min(cfg.cpu, 16)),
                 ],
-                stdout=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 check=True,
             )
-            shutil.copy2(exp_dir / f"{q_name}.a3m", out_a3m)
-            shutil.copy2(exp_dir / f"{q_name}.afa", out_afa)
+            exp_meta = json.loads(exp_proc.stdout)
+            q_items = exp_meta.get("per_query", [])
+            q_stat = next((it for it in q_items if it.get("query") == q_name), q_items[0] if q_items else None)
+            if q_stat is None:
+                raise RuntimeError(f"fast_resdb2a3m JSON missing per_query entry for {q_name}")
+            raw_intervals_n = int(q_stat.get("raw_intervals", q_stat.get("hits", 0)))
+            unique_targets_n = int(q_stat.get("unique_targets", q_stat.get("hits", 0)))
+            retained_rows_n = int(q_stat.get("retained_rows", q_stat.get("hits", 0)))
+
+            src_a3m = exp_dir / f"{q_name}.a3m"
+            src_afa = exp_dir / f"{q_name}.afa"
+            if not src_a3m.is_file() or src_a3m.stat().st_size == 0 or not src_afa.is_file() or src_afa.stat().st_size == 0:
+                raise RuntimeError(f"fast_resdb2a3m produced missing or empty outputs for {q_name}")
+            shutil.copy2(src_a3m, out_a3m)
+            shutil.copy2(src_afa, out_afa)
             timings["fast_export_s"] = round(time.monotonic() - tm0, 3)
             hits = []
-            refined_n = max(0, len(parse_fasta(out_afa)) - 1)
+            refined_n = retained_rows_n
         else:
             tm0 = time.monotonic()
             hits_tsv = wdir / "hits.tsv"
@@ -452,7 +550,10 @@ def run_fast(
                 env=env,
                 check=True,
             )
-            hits = _parse_hits_tsv(hits_tsv, q_name)
+            raw_hits_all = _parse_hits_tsv(hits_tsv, q_name, dedup_target=False)
+            raw_intervals_n = len(raw_hits_all)
+            hits = _parse_hits_tsv(hits_tsv, q_name, dedup_target=True)
+            unique_targets_n = len(hits)
 
             # Also unpack direct A3M (fast: ~0.25s) so fallback/none mode has real insertions
             subprocess.run(
@@ -489,6 +590,8 @@ def run_fast(
             if not a3m_recs:
                 a3m_recs = [(q_name, q_seq_rna)]
             clean_a3m = [(h, s.replace("T", "U").replace("t", "u")) for h, s in a3m_recs]
+            if cfg.export_mode == "dedup":
+                clean_a3m = _dedup_native_a3m_records(clean_a3m)
             afa_recs = a3m_to_afa_records(clean_a3m)
             write_fasta(out_a3m, clean_a3m)
             write_fasta(out_afa, afa_recs)
@@ -646,7 +749,12 @@ def run_fast(
             "length": len(q_seq_rna),
             "afa_path": str(out_afa),
             "a3m_path": str(out_a3m),
-            "riboseek_hits": len(hits),
+            "export_path": export_path_tag,
+            "export_mode": cfg.export_mode,
+            "riboseek_hits": unique_targets_n if cfg.export_mode == "dedup" else raw_intervals_n,
+            "riboseek_raw_intervals": raw_intervals_n,
+            "riboseek_unique_targets": unique_targets_n,
+            "riboseek_retained_rows": refined_n,
             "afa_rows": len(parse_fasta(out_afa)),
             "refined_hits": refined_n,
             "fastNf": nf_dna_raw,
