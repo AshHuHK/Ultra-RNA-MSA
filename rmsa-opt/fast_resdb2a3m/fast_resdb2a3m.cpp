@@ -780,10 +780,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr,
             "Usage:\n"
             "  %s build-index <targetDB_prefix>\n"
+            "  %s extract-subdb <targetDB_prefix> <alnDB_prefix> <out_sub_tdb_prefix> "
+            "[--io-threads N] [--gap-kb G] [--max-chunk-kb M] [--verify-sha]\n"
             "  %s export <qDB_prefix> <targetDB_prefix> <resDB_prefix> <out_dir> "
             "[--mode all|dedup] [--max-seqs K] [--also-dna-afa] [--verify-sha] [--threads T] "
             "[--io-threads N] [--hdr-gap-kb G] [--seq-gap-kb G]\n",
-            argv[0], argv[0]);
+            argv[0], argv[0], argv[0]);
         return 2;
     }
 
@@ -793,6 +795,204 @@ int main(int argc, char** argv) {
         bool ok1 = build_one_binidx(tdb, tdb + ".index", tdb + ".binidx", false);
         bool ok2 = build_one_binidx(tdb + "_h", tdb + "_h.index", tdb + "_h.binidx", true);
         return (ok1 && ok2) ? 0 : 1;
+    }
+
+    if (subcmd == "extract-subdb") {
+        if (argc < 5) {
+            std::fprintf(stderr, "Usage: %s extract-subdb <targetDB> <alnDB> <out_sub_tdb> [--io-threads N] [--gap-kb G] [--max-chunk-kb M] [--verify-sha]\n", argv[0]);
+            return 2;
+        }
+        std::string tdb = argv[2];
+        std::string rdb = argv[3];
+        std::string out_pref = argv[4];
+        int io_threads = 32;
+        size_t gap_kb = 64;
+        size_t max_chunk_kb = 2048;
+        bool verify_sha = false;
+        for (int i = 5; i < argc; i++) {
+            std::string a = argv[i];
+            if (a == "--io-threads" && i + 1 < argc) io_threads = std::max(1, std::atoi(argv[++i]));
+            else if (a == "--gap-kb" && i + 1 < argc) gap_kb = std::stoull(argv[++i]);
+            else if (a == "--max-chunk-kb" && i + 1 < argc) max_chunk_kb = std::max<size_t>(64, std::stoull(argv[++i]));
+            else if (a == "--verify-sha") verify_sha = true;
+            else { std::fprintf(stderr, "Unknown arg: %s\n", a.c_str()); return 2; }
+        }
+        double t0 = now_sec();
+        MappedBinIdx seq_idx;
+        if (!seq_idx.open_and_verify(tdb + ".binidx", tdb, tdb + ".index", false, verify_sha)) return 1;
+        {
+            int dt_fd = ::open((rdb + ".dbtype").c_str(), O_RDONLY);
+            uint32_t dbtype = 0;
+            if (dt_fd < 0 || ::read(dt_fd, &dbtype, 4) != 4 || dbtype != 5) {
+                std::fprintf(stderr, "Invalid or non-alignment alnDB.dbtype (expected 5, got %u)\n", dbtype);
+                if (dt_fd >= 0) ::close(dt_fd);
+                return 1;
+            }
+            ::close(dt_fd);
+        }
+        ResDbReader res_reader;
+        if (!res_reader.open(rdb)) { std::fprintf(stderr, "Failed to open alnDB: %s\n", rdb.c_str()); return 1; }
+        std::vector<uint32_t> tkeys;
+        {
+            std::ifstream ridx(rdb + ".index");
+            if (!ridx) { std::fprintf(stderr, "Failed to open %s.index\n", rdb.c_str()); return 1; }
+            std::string line, payload;
+            const uint64_t res_total = res_reader.total_size();
+            while (std::getline(ridx, line)) {
+                uint64_t qk = 0, off = 0, len = 0;
+                if (!split_index_line_3u64(line, qk, off, len) || len == 0 || off > res_total || len > res_total - off) {
+                    std::fprintf(stderr, "FATAL malformed line in %s.index\n", rdb.c_str());
+                    return 1;
+                }
+                if (!res_reader.read_record(off, static_cast<size_t>(len), payload)) return 1;
+                const char* p = payload.data();
+                const char* end = payload.empty() ? p : (p + payload.size());
+                while (p < end) {
+                    while (p < end && (*p == '\0' || *p == '\n' || *p == '\r')) p++;
+                    if (p >= end) break;
+                    const char* nl = static_cast<const char*>(std::memchr(p, '\n', static_cast<size_t>(end - p)));
+                    const char* lend = nl ? nl : end;
+                    const char* tab = static_cast<const char*>(std::memchr(p, '\t', static_cast<size_t>(lend - p)));
+                    if (tab && tab > p) {
+                        uint64_t tk64 = 0;
+                        if (!parse_u64_strict(std::string(p, static_cast<size_t>(tab - p)), tk64) || tk64 > 0x7FFFFFFFULL) {
+                            std::fprintf(stderr, "FATAL invalid tkey in %s\n", rdb.c_str());
+                            return 1;
+                        }
+                        tkeys.push_back(static_cast<uint32_t>(tk64));
+                    }
+                    p = nl ? (nl + 1) : end;
+                }
+            }
+        }
+        std::sort(tkeys.begin(), tkeys.end());
+        tkeys.erase(std::unique(tkeys.begin(), tkeys.end()), tkeys.end());
+
+        struct SubReq { uint32_t tkey; uint64_t off; uint32_t len; };
+        std::vector<SubReq> reqs;
+        reqs.reserve(tkeys.size());
+        uint64_t total_out_bytes = 0;
+        for (uint32_t tk : tkeys) {
+            if (tk >= seq_idx.hdr->capacity || !seq_idx.entries[tk].present) {
+                std::fprintf(stderr, "FATAL missing tkey %u in %s.binidx\n", tk, tdb.c_str());
+                return 1;
+            }
+            const auto& se = seq_idx.entries[tk];
+            reqs.push_back({tk, se.offset, se.length});
+            total_out_bytes += se.length;
+        }
+        std::sort(reqs.begin(), reqs.end(), [](const SubReq& a, const SubReq& b) { return a.off < b.off; });
+
+        struct ChunkSpan { size_t first; size_t last; uint64_t off; size_t len; };
+        std::vector<ChunkSpan> chunks;
+        const uint64_t gap = gap_kb * 1024ULL;
+        const uint64_t max_c = max_chunk_kb * 1024ULL;
+        if (!reqs.empty()) {
+            size_t f = 0;
+            uint64_t cs = reqs[0].off, ce = cs + reqs[0].len;
+            for (size_t i = 1; i < reqs.size(); i++) {
+                uint64_t rs = reqs[i].off, re = rs + reqs[i].len;
+                uint64_t ne = std::max(ce, re);
+                if (rs <= ce + gap && (ne - cs) <= max_c) {
+                    ce = ne;
+                } else {
+                    chunks.push_back({f, i, cs, static_cast<size_t>(ce - cs)});
+                    f = i; cs = rs; ce = re;
+                }
+            }
+            chunks.push_back({f, reqs.size(), cs, static_cast<size_t>(ce - cs)});
+        }
+
+        // Precompute output offsets per req (in offset order) and write out_sub_tdb directly in parallel via pwrite!
+        std::vector<uint64_t> out_offs(reqs.size(), 0);
+        uint64_t cur_out = 0;
+        for (size_t i = 0; i < reqs.size(); i++) {
+            out_offs[i] = cur_out;
+            cur_out += reqs[i].len;
+        }
+        int tseq_fd = ::open(tdb.c_str(), O_RDONLY);
+        int out_fd = ::open(out_pref.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (tseq_fd < 0 || out_fd < 0) {
+            std::fprintf(stderr, "FATAL open failed for extract-subdb\n");
+            if (tseq_fd >= 0) ::close(tseq_fd);
+            if (out_fd >= 0) ::close(out_fd);
+            return 1;
+        }
+        if (total_out_bytes > 0 && ::ftruncate(out_fd, static_cast<off_t>(total_out_bytes)) != 0) {
+            std::fprintf(stderr, "FATAL ftruncate failed on %s\n", out_pref.c_str());
+            ::close(tseq_fd); ::close(out_fd);
+            return 1;
+        }
+        uint64_t coalesced_bytes = 0;
+        for (const auto& c : chunks) coalesced_bytes += c.len;
+
+        int io_err = 0;
+        const int eff_t = std::max(1, std::min<int>(io_threads, static_cast<int>(std::max<size_t>(1, chunks.size()))));
+        #ifdef _OPENMP
+        #pragma omp parallel num_threads(eff_t) reduction(|:io_err)
+        #endif
+        {
+            std::vector<char> rbuf, wbuf;
+            #ifdef _OPENMP
+            #pragma omp for schedule(dynamic, 4)
+            #endif
+            for (size_t ci = 0; ci < chunks.size(); ci++) {
+                if (io_err) continue;
+                const auto& ch = chunks[ci];
+                if (rbuf.size() < ch.len) rbuf.resize(ch.len);
+                if (!pread_exact(tseq_fd, rbuf.data(), ch.len, ch.off)) { io_err = 1; continue; }
+                // Pack contiguous output slice for all reqs in this chunk into wbuf -> 1 pwrite per chunk!
+                size_t pack_len = 0;
+                for (size_t ri = ch.first; ri < ch.last; ri++) pack_len += reqs[ri].len;
+                wbuf.resize(pack_len);
+                size_t wp = 0;
+                for (size_t ri = ch.first; ri < ch.last; ri++) {
+                    std::memcpy(wbuf.data() + wp, rbuf.data() + static_cast<size_t>(reqs[ri].off - ch.off), reqs[ri].len);
+                    wp += reqs[ri].len;
+                }
+                uint64_t woff = out_offs[ch.first];
+                const char* ptr = wbuf.data();
+                size_t rem = pack_len;
+                while (rem > 0) {
+                    ssize_t w = ::pwrite(out_fd, ptr, rem, static_cast<off_t>(woff));
+                    if (w < 0) { if (errno == EINTR) continue; io_err = 1; break; }
+                    if (w == 0) { io_err = 1; break; }
+                    ptr += w; woff += static_cast<uint64_t>(w); rem -= static_cast<size_t>(w);
+                }
+            }
+        }
+        ::close(tseq_fd);
+        ::close(out_fd);
+        if (io_err) { std::fprintf(stderr, "FATAL I/O error in extract-subdb\n"); return 1; }
+
+        // Write .index sorted strictly ascending by tkey (MMseqs2 DBReader requirement)
+        struct IdxRow { uint32_t tk; uint64_t off; uint32_t len; };
+        std::vector<IdxRow> irows;
+        irows.reserve(reqs.size());
+        for (size_t i = 0; i < reqs.size(); i++) irows.push_back({reqs[i].tkey, out_offs[i], reqs[i].len});
+        std::sort(irows.begin(), irows.end(), [](const IdxRow& a, const IdxRow& b) { return a.tk < b.tk; });
+        {
+            std::ofstream fidx(out_pref + ".index", std::ios::binary | std::ios::trunc);
+            if (!fidx) { std::fprintf(stderr, "FATAL failed writing %s.index\n", out_pref.c_str()); return 1; }
+            for (const auto& r : irows) fidx << r.tk << '\t' << r.off << '\t' << r.len << '\n';
+            fidx.flush();
+            if (!fidx) return 1;
+        }
+        // Copy .dbtype verbatim from parent targetDB
+        {
+            uint32_t dt = seq_idx.hdr->src_data_dbtype;
+            uint8_t b[4] = { uint8_t(dt & 0xff), uint8_t((dt >> 8) & 0xff), uint8_t((dt >> 16) & 0xff), uint8_t((dt >> 24) & 0xff) };
+            std::ofstream fdt(out_pref + ".dbtype", std::ios::binary | std::ios::trunc);
+            fdt.write(reinterpret_cast<const char*>(b), 4);
+            if (!fdt) return 1;
+        }
+        double wall_s = now_sec() - t0;
+        std::printf(
+            "{\"subcmd\": \"extract-subdb\", \"unique_tkeys\": %zu, \"pread_calls\": %zu, "
+            "\"coalesced_mb\": %.3f, \"out_mb\": %.3f, \"wall_s\": %.4f}\n",
+            reqs.size(), chunks.size(), coalesced_bytes / 1048576.0, total_out_bytes / 1048576.0, wall_s
+        );
+        return 0;
     }
 
     if (subcmd != "export" || argc < 6) {

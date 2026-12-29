@@ -1,0 +1,48 @@
+{
+  "phase": "Phase 3B (DEV-18 Only)",
+  "date_utc": "2026-12-29",
+  "isolation_statement": "Strictly DEV-18 (dev18_entity_rna.fa) + Retrieval-65 RF01390 diagnostic; Held-Out-33 was not touched or tuned on.",
+  "dev18_stage_profiling_af3_c90": {
+    "gpuserver_k10000_load_s": 62.93,
+    "dev18_all_1iter": {
+      "n_queries": 18, "total_s": 64.023, "search_s": 56.17, "export_v3_s": 7.64, "mean_dna_fastNf": 7.04336,
+      "modules_s": {"ungappedprefilter": 30.836, "rnaalign": 16.342, "offsetalignment": 5.661, "splitstrand": 0.565}
+    },
+    "dev18_all_3iter": {
+      "n_queries": 18, "total_s": 262.991, "search_s": 260.75, "export_v3_s": 2.01, "mean_dna_fastNf": 14.85099,
+      "modules_s": {"ungappedprefilter": 108.810, "result2profile": 108.071, "rnaalign": 31.554, "offsetalignment": 7.251, "splitstrand": 1.895, "subtractdbs": 0.501, "mergedbs": 0.178},
+      "key_finding": "result2profile alone consumed 108.071s (41.4% of total 3-iter runtime, matching all 3 GPU prefilter passes combined at 108.810s and 3.4x slower than rnaalign 31.554s) due to un-coalesced reads on 18.5 GB targetDB."
+    },
+    "dev18_short10_le300_3iter": {
+      "n_queries": 10, "total_s": 100.567, "search_s": 99.92, "export_v3_s": 0.44, "mean_dna_fastNf": 17.6984,
+      "modules_s": {"ungappedprefilter": 46.117, "result2profile": 22.467, "rnaalign": 21.137, "offsetalignment": 6.412}
+    },
+    "dev18_long8_gt300_3iter": {
+      "n_queries": 8, "total_s": 151.483, "search_s": 150.61, "export_v3_s": 0.76, "mean_dna_fastNf": 11.2918,
+      "modules_s": {"ungappedprefilter": 77.761, "rnaalign": 31.831, "result2profile": 30.595, "offsetalignment": 6.340}
+    },
+    "length_phase_transition_dev18": {
+      "cutoff_nt": 350,
+      "le_350_n": 11,
+      "gt_350_n": 7,
+      "gt_350_max_delta_nf": 0.739,
+      "gt_350_mean_delta_nf": 0.163,
+      "le_350_major_gains": {"r_le300_01_86nt": "+49.613", "7mlw_128nt": "+39.737", "7eqj_76nt": "+21.358", "r_b301_450_03_325nt": "+11.951", "r_le300_03_108nt": "+10.866", "8s95_157nt": "+4.094"},
+      "selective_le300_cascade": {"all18_1iter_plus_short10_3iter_s": 164.59, "speedup_vs_all18_3iter": 1.598, "mean_nf_selective_le300": 14.12366, "retained_nf_fraction_of_3iter": 0.9510}
+    }
+  },
+  "rf01390_splitdb_k_crowding_probe": {
+    "vanilla_1iter_unique_accs": 6760,
+    "splitdb_k5000": {"unique_accs": 6693, "missed_vs_vanilla": 71, "total_s": 20.94, "dna_fastNf": 154.572},
+    "splitdb_k7500": {"unique_accs": 7393, "missed_vs_vanilla": 63, "recovered_of_71": 8, "total_s": 21.15, "dna_fastNf": 177.795},
+    "conclusion": "Raising client K from 5000 to 7500 adds only +0.21s (+1%) and increases RF01390 dna_fastNf by +15%, while recovering 8/71 vanilla-only accessions (remaining 63 stem from E-value shift Mechanism A and split-chunk boundary differences)."
+  },
+  "extract_subdb_bit_exact_result2profile_acceleration": {
+    "subcommand": "fast_resdb2a3m extract-subdb <targetDB> <alnDB> <out_sub_tdb> --io-threads 32 --gap-kb 64",
+    "cold_cache_benchmarks": [
+      {"workload": "DEV18_1iter", "unique_tkeys": 74259, "subdb_mb": 94.3, "subdb_s": 3.77, "r2p_sub_s": 4.59, "total_sub_s": 8.36, "full_tdb_cold_s": 18.49, "speedup_cold": 2.21, "bit_exact_profiles": "18/18"},
+      {"workload": "RET65_3iter", "unique_tkeys": 100199, "subdb_mb": 657.8, "subdb_s": 4.11, "r2p_sub_s": 2.05, "total_sub_s": 6.16, "full_tdb_cold_s": 18.17, "speedup_cold": 2.95, "bit_exact_profiles": "65/65"}
+    ],
+    "gpu_lease_verified": "work_agy/exp_probes/p3b_dev18_profile/gpu_lease_p3b.json (rc=0, restored=True)"
+  }
+}

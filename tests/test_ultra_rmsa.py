@@ -792,6 +792,27 @@ class TestUltraRMSAUtils(unittest.TestCase):
             for fn in ("qa.a3m", "qa.afa", "qa.dna.afa", "qb.a3m", "qb.afa", "qb.dna.afa"):
                 self.assertEqual((d / "out_v3_raw" / fn).read_bytes(), (d / "out_v3_coal" / fn).read_bytes())
 
+            # 9. v3.1 extract-subdb for bit-exact result2profile acceleration
+            sub_pref = d / "sub_tdb"
+            p_subdb = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "extract-subdb", str(d / "t"), str(d / "res"), str(sub_pref),
+                 "--io-threads", "2", "--gap-kb", "64", "--verify-sha"],
+                capture_output=True, text=True, check=True,
+            )
+            jsub = json.loads(p_subdb.stdout)
+            self.assertEqual(jsub["subcmd"], "extract-subdb")
+            self.assertEqual(jsub["unique_tkeys"], 2)
+            self.assertEqual((d / "sub_tdb.dbtype").read_bytes(), (d / "t.dbtype").read_bytes())
+            idx_lines = (d / "sub_tdb.index").read_text().splitlines()
+            self.assertEqual([int(ln.split("\t")[0]) for ln in idx_lines], [0, 1])
+            sub_raw = sub_pref.read_bytes()
+            t_raw = (d / "t").read_bytes()
+            t_idx = {int(c[0]): (int(c[1]), int(c[2])) for ln in (d / "t.index").read_text().splitlines() for c in [ln.split("\t")]}
+            for ln in idx_lines:
+                tk, off, ln_b = map(int, ln.split("\t"))
+                to, tl = t_idx[tk]
+                self.assertEqual(sub_raw[off : off + ln_b], t_raw[to : to + tl])
+
     def test_s48_protenix_entry_mask_contract_and_strict_plddt(self):
         import json, subprocess, sys
         import numpy as np
