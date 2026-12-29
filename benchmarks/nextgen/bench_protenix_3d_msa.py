@@ -178,8 +178,29 @@ def _tensor_sha256(t: torch.Tensor) -> str:
     return hashlib.sha256(arr.tobytes()).hexdigest()
 
 
-def _count_a3m_rows(path: Path) -> int:
-    return sum(1 for ln in path.read_text(errors="replace").splitlines() if ln.startswith(">"))
+def _inspect_a3m_rows(path: Path, query_seq: str) -> Dict[str, object]:
+    """Count total A3M rows and distinct non-query homolog rows (distinguishing true 0-hit vs exact self-copy-only)."""
+    q_norm = query_seq.upper().replace("T", "U")
+    seqs: List[str] = []
+    cur: List[str] = []
+    for ln in path.read_text(errors="replace").splitlines():
+        if ln.startswith(">"):
+            if cur:
+                seqs.append("".join(cur))
+                cur = []
+        elif ln.strip():
+            cur.append(ln.strip())
+    if cur:
+        seqs.append("".join(cur))
+    nonq = seqs[1:]
+    distinct = sum(1 for s in nonq if s.replace("T", "U").replace("t", "u") != q_norm)
+    return {
+        "a3m_rows": len(seqs),
+        "a3m_nonquery_rows": len(nonq),
+        "a3m_distinct_nonquery_rows": distinct,
+        "is_true_zero_hit": len(nonq) == 0,
+        "is_self_copy_only": (len(nonq) > 0 and distinct == 0),
+    }
 
 
 def predict_and_score(
@@ -198,15 +219,24 @@ def predict_and_score(
     save_coords_path: Optional[Path] = None,
 ) -> Dict[str, object]:
     rna_entry: Dict[str, object] = {"sequence": seq, "count": 1}
-    a3m_meta: Dict[str, object] = {"a3m_path": None, "a3m_sha256": None, "a3m_rows": 1}
+    a3m_meta: Dict[str, object] = {
+        "a3m_path": None,
+        "a3m_sha256": None,
+        "a3m_rows": 1,
+        "a3m_nonquery_rows": 0,
+        "a3m_distinct_nonquery_rows": 0,
+        "is_true_zero_hit": True,
+        "is_self_copy_only": False,
+    }
     if a3m_path is not None:
         if not a3m_path.exists() or a3m_path.stat().st_size == 0:
             raise FileNotFoundError(f"Expected non-empty A3M file for {name}, got missing/empty: {a3m_path}")
         a3m_bytes = a3m_path.read_bytes()
+        row_info = _inspect_a3m_rows(a3m_path, seq)
         a3m_meta = {
             "a3m_path": str(a3m_path),
             "a3m_sha256": hashlib.sha256(a3m_bytes).hexdigest(),
-            "a3m_rows": _count_a3m_rows(a3m_path),
+            **row_info,
         }
         rna_entry["unpairedMsaPath"] = str(a3m_path)
         cfg.use_msa = True
@@ -335,14 +365,25 @@ def predict_and_score(
     if not np.all(np.isfinite(ref_c1)):
         raise ValueError(f"{name}: non-finite values found in reference C1' coordinates")
 
-    # Verify actual MSAModule consumption trace (Codex §33/§47 gate)
+    # Verify actual MSAModule consumption trace (Codex §33/§47/§49 gate:
+    # distinguish true_zero_hit, self_copy_only, vs genuine distinct homologs!)
     if len(recycle_trace) == 0:
         raise RuntimeError(f"{name}: MSAModule sampler trace is empty (no recycles recorded)")
     if any(int(t["in_rows"]) != msa_depth_pre for t in recycle_trace):
         raise RuntimeError(f"{name}: MSAModule in_rows mismatch vs pre-forward msa_depth_pre={msa_depth_pre}: {recycle_trace}")
-    if a3m_path is not None and msa_depth_pre > 1:
+    n_distinct_a3m = int(a3m_meta.get("a3m_distinct_nonquery_rows", 0))
+    if a3m_path is not None and n_distinct_a3m > 0:
+        if msa_depth_pre <= 1:
+            raise RuntimeError(f"{name}: A3M has {n_distinct_a3m} distinct homologs but pre-forward msa_depth_pre={msa_depth_pre}")
         if not any(bool(t["has_distinct_homologs"]) for t in recycle_trace):
-            raise RuntimeError(f"{name}: non-empty MSA (depth={msa_depth_pre}) had zero distinct homologs sampled in MSAModule")
+            raise RuntimeError(f"{name}: A3M has {n_distinct_a3m} distinct homologs (depth={msa_depth_pre}) but zero distinct homologs sampled in MSAModule")
+        msa_consumption_class = "distinct_homologs_sampled"
+    elif a3m_path is not None and bool(a3m_meta.get("is_self_copy_only", False)):
+        msa_consumption_class = "self_copy_only"
+    elif a3m_path is not None:
+        msa_consumption_class = "true_zero_hit"
+    else:
+        msa_consumption_class = "query_only_no_msa"
 
     coords_meta: Optional[Dict[str, object]] = None
     if save_coords_path is not None:
@@ -398,6 +439,7 @@ def predict_and_score(
     return {
         "seed": int(seed),
         "msa_depth_fed": msa_depth_pre,
+        "msa_consumption_class": msa_consumption_class,
         "a3m_meta": a3m_meta,
         "pre_forward_features": pre_forward,
         "msa_module_recycle_trace": recycle_trace,
