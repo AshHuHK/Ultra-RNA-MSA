@@ -24,12 +24,14 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -779,7 +781,8 @@ int main(int argc, char** argv) {
             "Usage:\n"
             "  %s build-index <targetDB_prefix>\n"
             "  %s export <qDB_prefix> <targetDB_prefix> <resDB_prefix> <out_dir> "
-            "[--mode all|dedup] [--max-seqs K] [--also-dna-afa] [--verify-sha] [--threads T]\n",
+            "[--mode all|dedup] [--max-seqs K] [--also-dna-afa] [--verify-sha] [--threads T] "
+            "[--io-threads N] [--hdr-gap-kb G] [--seq-gap-kb G]\n",
             argv[0], argv[0]);
         return 2;
     }
@@ -808,6 +811,10 @@ int main(int argc, char** argv) {
     bool sort_io = true;
     bool allow_sparse = false;
     int threads = 8;
+    int io_threads = 32;
+    size_t hdr_gap_kb = 64;
+    size_t seq_gap_kb = 64;
+    size_t max_chunk_kb = 2048;
 
     for (int i = 6; i < argc; i++) {
         std::string a = argv[i];
@@ -818,6 +825,10 @@ int main(int argc, char** argv) {
         else if (a == "--no-sort-io") sort_io = false;
         else if (a == "--allow-sparse") allow_sparse = true;
         else if (a == "--threads" && i + 1 < argc) threads = std::max(1, std::atoi(argv[++i]));
+        else if (a == "--io-threads" && i + 1 < argc) io_threads = std::max(1, std::atoi(argv[++i]));
+        else if (a == "--hdr-gap-kb" && i + 1 < argc) hdr_gap_kb = std::stoull(argv[++i]);
+        else if (a == "--seq-gap-kb" && i + 1 < argc) seq_gap_kb = std::stoull(argv[++i]);
+        else if (a == "--max-chunk-kb" && i + 1 < argc) max_chunk_kb = std::max<size_t>(64, std::stoull(argv[++i]));
         else { std::fprintf(stderr, "Unknown arg: %s\n", a.c_str()); return 2; }
     }
     if (mode != "all" && mode != "dedup") {
@@ -841,9 +852,9 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Failed to open targetDB / targetDB_h\n");
         return 1;
     }
-    // Disable Linux 128 KiB sequential readahead on targeted random slice pread()!
-    ::posix_fadvise(tseq_fd, 0, 0, POSIX_FADV_RANDOM);
-    ::posix_fadvise(thdr_fd, 0, 0, POSIX_FADV_RANDOM);
+    // Hint RANDOM on sequence DB when gap coalescing is small; keep kernel adaptive for coalesced chunks
+    if (!sort_io || seq_gap_kb == 0) ::posix_fadvise(tseq_fd, 0, 0, POSIX_FADV_RANDOM);
+    if (!sort_io || hdr_gap_kb == 0) ::posix_fadvise(thdr_fd, 0, 0, POSIX_FADV_RANDOM);
 
     std::vector<std::string> q_seqs, q_hdrs;
     std::vector<uint8_t> q_present, qh_present;
@@ -874,9 +885,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Strictly parse resDB.index: reject partial/malformed lines, duplicate keys, out-of-bounds
-    // offsets, unknown keys, or missing query keys (unless explicit --allow-sparse is given).
-    // Valid 0-hit queries MUST be represented as a 1-byte NUL record in resDB.
     struct ResEntry { uint32_t qkey; uint64_t off; size_t len; bool has_rec; };
     std::vector<ResEntry> q_entries;
     {
@@ -940,7 +948,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::vector<std::string> json_items;
     std::vector<std::string> created_outputs;
     bool export_committed = false;
     struct CleanupGuard {
@@ -952,16 +959,33 @@ int main(int argc, char** argv) {
             }
         }
     } cleanup_guard{created_outputs, export_committed};
-    size_t total_rows_exported = 0;
-    size_t total_raw_intervals = 0;
-    size_t total_unique_targets = 0;
-    size_t total_pread_bytes = 0;
 
-    // Pre-validate all query stems for uniqueness and path safety before creating any output file
-    std::vector<std::string> qnames(q_entries.size());
+    // Pre-validate all query stems and output paths before creating any file
+    const size_t nq = q_entries.size();
+    struct QueryWork {
+        uint32_t qkey = 0;
+        std::string qname;
+        std::string qseq_rna;
+        std::string qseq_dna;
+        std::vector<AlnRow> rows;
+        std::vector<AlnRow> kept;
+        size_t raw_intervals = 0;
+        size_t unique_targets = 0;
+        size_t pread_bytes = 0;
+        std::vector<std::string> out_hdrs;
+        std::vector<std::string> out_a3ms;
+        std::vector<std::string> out_afas;
+        std::vector<std::string> out_dnas;
+    };
+    std::vector<QueryWork> qworks(nq);
     {
         std::unordered_set<std::string> seen_qnames;
-        for (size_t qi = 0; qi < q_entries.size(); qi++) {
+        auto check_not_dir = [](const std::string& path) -> bool {
+            struct stat st{};
+            if (lstat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return false;
+            return true;
+        };
+        for (size_t qi = 0; qi < nq; qi++) {
             const auto& qe = q_entries[qi];
             if (qe.qkey >= q_seqs.size() || qe.qkey >= q_hdrs.size() || !q_present[qe.qkey]) {
                 std::fprintf(stderr, "Query key %u out of range\n", qe.qkey);
@@ -978,24 +1002,32 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "FATAL duplicate query output stem '%s' (qkey=%u)\n", qname.c_str(), qe.qkey);
                 return 1;
             }
-            qnames[qi] = std::move(qname);
+            const std::string p_a3m = out_dir + "/" + qname + ".a3m";
+            const std::string p_afa = out_dir + "/" + qname + ".afa";
+            const std::string p_dna = out_dir + "/" + qname + ".dna.afa";
+            if (!check_not_dir(p_a3m) || !check_not_dir(p_afa) || (also_dna_afa && !check_not_dir(p_dna))) {
+                std::fprintf(stderr, "FATAL output file path occupied by directory for query %s\n", qname.c_str());
+                return 1;
+            }
+            qworks[qi].qkey = qe.qkey;
+            qworks[qi].qname = std::move(qname);
         }
     }
 
-    for (size_t qi = 0; qi < q_entries.size(); qi++) {
+    // STAGE 1: Parse and strictly validate ALL resDB query records upfront
+    double t_parse0 = now_sec();
+    for (size_t qi = 0; qi < nq; qi++) {
         const auto& qe = q_entries[qi];
-        const std::string& qname = qnames[qi];
-
-        std::string qseq_rna = q_seqs[qe.qkey];
-        std::string qseq_dna = qseq_rna;
-        for (char& ch : qseq_rna) ch = to_rna_upper(ch);
-        for (char& ch : qseq_dna) ch = to_trackb_dna_char(ch);
-        const int qlen_actual = static_cast<int>(qseq_rna.size());
+        auto& qw = qworks[qi];
+        qw.qseq_rna = q_seqs[qe.qkey];
+        qw.qseq_dna = qw.qseq_rna;
+        for (char& ch : qw.qseq_rna) ch = to_rna_upper(ch);
+        for (char& ch : qw.qseq_dna) ch = to_trackb_dna_char(ch);
+        const int qlen_actual = static_cast<int>(qw.qseq_rna.size());
         if (qlen_actual <= 0) {
-            std::fprintf(stderr, "FATAL empty query sequence for qkey=%u (%s)\n", qe.qkey, qname.c_str());
+            std::fprintf(stderr, "FATAL empty query sequence for qkey=%u (%s)\n", qe.qkey, qw.qname.c_str());
             return 1;
         }
-
         std::string payload;
         if (qe.has_rec) {
             if (qe.len == 0) {
@@ -1018,10 +1050,6 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Parse alignment lines (excluding the single verified trailing NUL terminator).
-        // Strict empty-record contract: 0-hit query MUST be exactly 1 byte (`\0`);
-        // any non-empty record (`qe.len > 1`) MUST contain >=1 valid alignment line and no blank/whitespace lines!
-        std::vector<AlnRow> rows;
         const char* p = payload.data();
         const char* end = payload.empty() ? p : (p + payload.size() - 1);
         size_t line_idx = 0;
@@ -1033,127 +1061,194 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "FATAL blank/whitespace-only line in resDB record for qkey=%u\n", qe.qkey);
                 return 1;
             }
-            {
-                // Split by '\t'
-                std::vector<std::string> cols;
-                const char* c0 = p;
-                while (c0 <= lend) {
-                    const char* tab = static_cast<const char*>(std::memchr(c0, '\t', static_cast<size_t>(lend - c0)));
-                    const char* c1 = tab ? tab : lend;
-                    cols.emplace_back(c0, static_cast<size_t>(c1 - c0));
-                    if (!tab) break;
-                    c0 = tab + 1;
-                }
-                if (cols.size() != 11 && cols.size() != 15) {
-                    std::fprintf(stderr, "Malformed resDB line (expected 11 or 15 cols with CIGAR, got %zu): %.*s\n",
-                                 cols.size(), int(lend - p), p);
-                    return 1;
-                }
-                AlnRow r;
-                uint64_t tk64 = 0;
-                if (!parse_u64_strict(cols[0], tk64) || tk64 > 0x7FFFFFFFULL ||
-                    !parse_double_strict(cols[1], r.bits) ||
-                    !parse_double_strict(cols[2], r.seqid) ||
-                    !parse_double_strict(cols[3], r.evalue) ||
-                    !parse_i32_strict(cols[4], r.qStart0) ||
-                    !parse_i32_strict(cols[5], r.qEnd0) ||
-                    !parse_i32_strict(cols[6], r.qLen) ||
-                    !parse_i32_strict(cols[7], r.tStart0) ||
-                    !parse_i32_strict(cols[8], r.tEnd0) ||
-                    !parse_i32_strict(cols[9], r.tLen)) {
-                    std::fprintf(stderr, "FATAL non-numeric or invalid field in resDB line for qkey=%u\n", qe.qkey);
-                    return 1;
-                }
-                r.tkey = static_cast<uint32_t>(tk64);
-                r.cigar = std::move(cols.back());
-                r.orig_idx = line_idx++;
-                if (r.qLen != qlen_actual || r.qStart0 < 0 || r.qStart0 >= qlen_actual ||
-                    r.qEnd0 < 0 || r.qEnd0 >= qlen_actual) {
-                    std::fprintf(stderr, "qLen/qCoords mismatch in resDB: q=%d..%d qLen=%d actual=%d\n",
-                                 r.qStart0, r.qEnd0, r.qLen, qlen_actual);
-                    return 1;
-                }
-                rows.push_back(std::move(r));
+            std::vector<std::string> cols;
+            const char* c0 = p;
+            while (c0 <= lend) {
+                const char* tab = static_cast<const char*>(std::memchr(c0, '\t', static_cast<size_t>(lend - c0)));
+                const char* c1 = tab ? tab : lend;
+                cols.emplace_back(c0, static_cast<size_t>(c1 - c0));
+                if (!tab) break;
+                c0 = tab + 1;
             }
+            if (cols.size() != 11 && cols.size() != 15) {
+                std::fprintf(stderr, "Malformed resDB line (expected 11 or 15 cols with CIGAR, got %zu): %.*s\n",
+                             cols.size(), int(lend - p), p);
+                return 1;
+            }
+            AlnRow r;
+            uint64_t tk64 = 0;
+            if (!parse_u64_strict(cols[0], tk64) || tk64 > 0x7FFFFFFFULL ||
+                !parse_double_strict(cols[1], r.bits) ||
+                !parse_double_strict(cols[2], r.seqid) ||
+                !parse_double_strict(cols[3], r.evalue) ||
+                !parse_i32_strict(cols[4], r.qStart0) ||
+                !parse_i32_strict(cols[5], r.qEnd0) ||
+                !parse_i32_strict(cols[6], r.qLen) ||
+                !parse_i32_strict(cols[7], r.tStart0) ||
+                !parse_i32_strict(cols[8], r.tEnd0) ||
+                !parse_i32_strict(cols[9], r.tLen)) {
+                std::fprintf(stderr, "FATAL non-numeric or invalid field in resDB line for qkey=%u\n", qe.qkey);
+                return 1;
+            }
+            r.tkey = static_cast<uint32_t>(tk64);
+            r.cigar = std::move(cols.back());
+            r.orig_idx = line_idx++;
+            if (r.qLen != qlen_actual || r.qStart0 < 0 || r.qStart0 >= qlen_actual ||
+                r.qEnd0 < 0 || r.qEnd0 >= qlen_actual) {
+                std::fprintf(stderr, "qLen/qCoords mismatch in resDB: q=%d..%d qLen=%d actual=%d\n",
+                             r.qStart0, r.qEnd0, r.qLen, qlen_actual);
+                return 1;
+            }
+            qw.rows.push_back(std::move(r));
             if (!nl) break;
             p = nl + 1;
         }
-        if (qe.has_rec && qe.len > 1 && rows.empty()) {
+        if (qe.has_rec && qe.len > 1 && qw.rows.empty()) {
             std::fprintf(stderr, "FATAL non-empty resDB record (len=%zu) parsed 0 alignment rows for qkey=%u\n",
                          qe.len, qe.qkey);
             return 1;
         }
+    }
+    double t_parse_s = now_sec() - t_parse0;
 
-        // Fetch target accessions in ascending file-offset order (when sort_io=true) via O(1) hdr_idx + pread()
-        std::vector<size_t> hdr_order(rows.size());
-        for (size_t i = 0; i < rows.size(); i++) hdr_order[i] = i;
-        if (sort_io) {
-            std::sort(hdr_order.begin(), hdr_order.end(), [&](size_t a, size_t b) {
-                uint32_t ka = rows[a].tkey, kb = rows[b].tkey;
-                uint64_t oa = (ka < hdr_idx.hdr->capacity) ? hdr_idx.entries[ka].offset : UINT64_MAX;
-                uint64_t ob = (kb < hdr_idx.hdr->capacity) ? hdr_idx.entries[kb].offset : UINT64_MAX;
-                return oa < ob;
-            });
+    // STAGE 2: Global cross-query unique-tkey offset-sorted coalesced header fetch
+    double t_hdr0 = now_sec();
+    struct HdrReq { uint32_t tkey; uint64_t off; uint32_t full_len; uint32_t take; };
+    std::vector<HdrReq> hdr_reqs;
+    std::unordered_map<uint32_t, std::string> global_acc_map;
+    size_t hdr_pread_calls = 0;
+    uint64_t hdr_coalesced_bytes = 0;
+    {
+        std::vector<uint32_t> all_tkeys;
+        size_t est_rows = 0;
+        for (const auto& qw : qworks) est_rows += qw.rows.size();
+        all_tkeys.reserve(est_rows);
+        for (const auto& qw : qworks) {
+            for (const auto& r : qw.rows) all_tkeys.push_back(r.tkey);
         }
-        int hdr_err = 0;
-        #ifdef _OPENMP
-        #pragma omp parallel for num_threads(threads) schedule(static) reduction(|:hdr_err)
-        #endif
-        for (size_t oi = 0; oi < hdr_order.size(); oi++) {
-            size_t i = hdr_order[oi];
-            uint32_t tk = rows[i].tkey;
+        std::sort(all_tkeys.begin(), all_tkeys.end());
+        all_tkeys.erase(std::unique(all_tkeys.begin(), all_tkeys.end()), all_tkeys.end());
+        hdr_reqs.reserve(all_tkeys.size());
+        for (uint32_t tk : all_tkeys) {
             if (tk >= hdr_idx.hdr->capacity || !hdr_idx.entries[tk].present) {
-                hdr_err = 1;
-                continue;
+                std::fprintf(stderr, "FATAL header lookup error: missing tkey %u\n", tk);
+                return 1;
             }
             const auto& he = hdr_idx.entries[tk];
-            if (he.length == 0 || he.length > (1u << 20)) { hdr_err = 1; continue; }
-            size_t take = std::min<size_t>(he.length, 256);
-            char hbuf[257];
-            if (!pread_exact(thdr_fd, hbuf, take, he.offset)) { hdr_err = 1; continue; }
-            size_t tok_end = 0;
-            while (tok_end < take && hbuf[tok_end] != ' ' && hbuf[tok_end] != '\t' &&
-                   hbuf[tok_end] != '\n' && hbuf[tok_end] != '\r' && hbuf[tok_end] != '\0') {
-                tok_end++;
+            if (he.length == 0 || he.length > (1u << 20)) {
+                std::fprintf(stderr, "FATAL invalid header length %u for tkey %u\n", he.length, tk);
+                return 1;
             }
-            if (tok_end == take && take < he.length) {
-                // Header first token exceeds 256 bytes: read complete header record so token is never truncated!
-                std::string full_h(he.length, '\0');
-                if (!pread_exact(thdr_fd, &full_h[0], he.length, he.offset)) { hdr_err = 1; continue; }
-                size_t ft = 0;
-                while (ft < full_h.size() && full_h[ft] != ' ' && full_h[ft] != '\t' &&
-                       full_h[ft] != '\n' && full_h[ft] != '\r' && full_h[ft] != '\0') {
-                    ft++;
+            uint32_t take = static_cast<uint32_t>(std::min<uint32_t>(he.length, 256u));
+            hdr_reqs.push_back({tk, he.offset, he.length, take});
+        }
+        if (sort_io) {
+            std::sort(hdr_reqs.begin(), hdr_reqs.end(), [](const HdrReq& a, const HdrReq& b) {
+                return a.off < b.off;
+            });
+        }
+
+        // Build coalesced header I/O chunks
+        struct ChunkSpan { size_t first_idx; size_t last_idx; uint64_t off; size_t len; };
+        std::vector<ChunkSpan> hchunks;
+        const uint64_t hgap = sort_io ? (hdr_gap_kb * 1024ULL) : 0ULL;
+        const uint64_t max_c = max_chunk_kb * 1024ULL;
+        if (!hdr_reqs.empty()) {
+            size_t f = 0;
+            uint64_t cs = hdr_reqs[0].off;
+            uint64_t ce = cs + hdr_reqs[0].take;
+            for (size_t i = 1; i < hdr_reqs.size(); i++) {
+                uint64_t rs = hdr_reqs[i].off;
+                uint64_t re = rs + hdr_reqs[i].take;
+                uint64_t new_end = std::max(ce, re);
+                if (sort_io && rs <= ce + hgap && (new_end - cs) <= max_c) {
+                    ce = new_end;
+                } else {
+                    hchunks.push_back({f, i, cs, static_cast<size_t>(ce - cs)});
+                    f = i; cs = rs; ce = re;
                 }
-                if (ft == 0) { hdr_err = 1; continue; }
-                rows[i].acc.assign(full_h.data(), ft);
-            } else {
-                if (tok_end == 0) { hdr_err = 1; continue; }
-                rows[i].acc.assign(hbuf, tok_end);
+            }
+            hchunks.push_back({f, hdr_reqs.size(), cs, static_cast<size_t>(ce - cs)});
+        }
+        hdr_pread_calls = hchunks.size();
+        for (const auto& c : hchunks) hdr_coalesced_bytes += c.len;
+
+        std::vector<std::string> hdr_acc_vals(hdr_reqs.size());
+        int hdr_err = 0;
+        const int eff_hdr_threads = std::max(1, std::min<int>(io_threads, static_cast<int>(std::max<size_t>(1, hchunks.size()))));
+        #ifdef _OPENMP
+        #pragma omp parallel num_threads(eff_hdr_threads) reduction(|:hdr_err)
+        #endif
+        {
+            std::vector<char> cbuf;
+            #ifdef _OPENMP
+            #pragma omp for schedule(dynamic, 4)
+            #endif
+            for (size_t ci = 0; ci < hchunks.size(); ci++) {
+                const auto& ch = hchunks[ci];
+                if (cbuf.size() < ch.len) cbuf.resize(ch.len);
+                if (!pread_exact(thdr_fd, cbuf.data(), ch.len, ch.off)) {
+                    hdr_err = 1;
+                    continue;
+                }
+                for (size_t ri = ch.first_idx; ri < ch.last_idx; ri++) {
+                    const auto& hr = hdr_reqs[ri];
+                    const char* hp = cbuf.data() + static_cast<size_t>(hr.off - ch.off);
+                    size_t tok_end = 0;
+                    while (tok_end < hr.take && hp[tok_end] != ' ' && hp[tok_end] != '\t' &&
+                           hp[tok_end] != '\n' && hp[tok_end] != '\r' && hp[tok_end] != '\0') {
+                        tok_end++;
+                    }
+                    if (tok_end == hr.take && hr.take < hr.full_len) {
+                        std::string full_h(hr.full_len, '\0');
+                        if (!pread_exact(thdr_fd, &full_h[0], hr.full_len, hr.off)) { hdr_err = 1; continue; }
+                        size_t ft = 0;
+                        while (ft < full_h.size() && full_h[ft] != ' ' && full_h[ft] != '\t' &&
+                               full_h[ft] != '\n' && full_h[ft] != '\r' && full_h[ft] != '\0') {
+                            ft++;
+                        }
+                        if (ft == 0) { hdr_err = 1; continue; }
+                        hdr_acc_vals[ri].assign(full_h.data(), ft);
+                    } else {
+                        if (tok_end == 0) { hdr_err = 1; continue; }
+                        hdr_acc_vals[ri].assign(hp, tok_end);
+                    }
+                }
             }
         }
         if (hdr_err) {
-            std::fprintf(stderr, "FATAL header pread/lookup error for query %s\n", qname.c_str());
+            std::fprintf(stderr, "FATAL header pread/lookup error during global batch fetch\n");
             return 1;
         }
+        global_acc_map.reserve(hdr_reqs.size() * 2 + 16);
+        for (size_t ri = 0; ri < hdr_reqs.size(); ri++) {
+            global_acc_map.emplace(hdr_reqs[ri].tkey, std::move(hdr_acc_vals[ri]));
+        }
+    }
+    double t_hdr_io_s = now_sec() - t_hdr0;
 
-        // Compute explicit pre-filter denominators (raw intervals & unique target accessions)
-        const size_t q_raw_intervals = rows.size();
-        size_t q_unique_targets = 0;
+    // STAGE 3: Assign accessions, compute denominators, and apply per-query mode (all/dedup)
+    double t_dedup0 = now_sec();
+    #ifdef _OPENMP
+    #pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
+    #endif
+    for (size_t qi = 0; qi < nq; qi++) {
+        auto& qw = qworks[qi];
+        for (auto& r : qw.rows) {
+            r.acc = global_acc_map.at(r.tkey);
+        }
+        qw.raw_intervals = qw.rows.size();
         {
             std::unordered_set<std::string> uniq_acc;
-            uniq_acc.reserve(rows.size() * 2 + 16);
-            for (const auto& r : rows) uniq_acc.insert(r.acc);
-            q_unique_targets = uniq_acc.size();
+            uniq_acc.reserve(qw.rows.size() * 2 + 16);
+            for (const auto& r : qw.rows) uniq_acc.insert(r.acc);
+            qw.unique_targets = uniq_acc.size();
         }
-
-        // Apply mode: "all" preserves resDB order; "dedup" sorts deterministically & deduplicates by target acc
-        std::vector<AlnRow> kept;
         if (mode == "all") {
-            kept = std::move(rows);
-            if (max_seqs > 0 && kept.size() > max_seqs) kept.resize(max_seqs);
+            qw.kept = std::move(qw.rows);
+            if (max_seqs > 0 && qw.kept.size() > max_seqs) qw.kept.resize(max_seqs);
         } else {
-            std::sort(rows.begin(), rows.end(), [](const AlnRow& a, const AlnRow& b) {
+            std::sort(qw.rows.begin(), qw.rows.end(), [](const AlnRow& a, const AlnRow& b) {
                 if (a.evalue != b.evalue) return a.evalue < b.evalue;
                 if (a.bits != b.bits) return a.bits > b.bits;
                 if (a.acc != b.acc) return a.acc < b.acc;
@@ -1164,173 +1259,245 @@ int main(int argc, char** argv) {
                 return a.orig_idx < b.orig_idx;
             });
             std::unordered_set<std::string> seen;
-            seen.reserve(rows.size() * 2 + 16);
-            for (auto& r : rows) {
+            seen.reserve(qw.rows.size() * 2 + 16);
+            for (auto& r : qw.rows) {
                 if (seen.insert(r.acc).second) {
-                    kept.push_back(std::move(r));
-                    if (max_seqs > 0 && kept.size() >= max_seqs) break;
+                    qw.kept.push_back(std::move(r));
+                    if (max_seqs > 0 && qw.kept.size() >= max_seqs) break;
                 }
             }
         }
+        qw.rows.clear();
+        qw.rows.shrink_to_fit();
+        const size_t nk = qw.kept.size();
+        qw.out_hdrs.resize(nk);
+        qw.out_a3ms.resize(nk);
+        qw.out_afas.resize(nk);
+        if (also_dna_afa) qw.out_dnas.resize(nk);
+    }
+    double t_dedup_s = now_sec() - t_dedup0;
 
-        // Parallel targeted pread() (sorted by offset when sort_io=true, scattered back to exact output index i!)
-        const size_t nk = kept.size();
-        std::vector<size_t> seq_order(nk);
-        for (size_t i = 0; i < nk; i++) seq_order[i] = i;
+    // STAGE 4: Global cross-query offset-sorted coalesced sequence pread() + parallel CIGAR replay
+    double t_seq0 = now_sec();
+    struct SeqReq { uint32_t qi; uint32_t hi; uint64_t abs_off; uint32_t slen; };
+    std::vector<SeqReq> seq_reqs;
+    size_t seq_pread_calls = 0;
+    uint64_t seq_coalesced_bytes = 0;
+    {
+        size_t total_k = 0;
+        for (const auto& qw : qworks) total_k += qw.kept.size();
+        seq_reqs.reserve(total_k);
+        for (size_t qi = 0; qi < nq; qi++) {
+            auto& qw = qworks[qi];
+            for (size_t hi = 0; hi < qw.kept.size(); hi++) {
+                const auto& r = qw.kept[hi];
+                if (r.tkey >= seq_idx.hdr->capacity || !seq_idx.entries[r.tkey].present) {
+                    std::fprintf(stderr, "FATAL export error on query %s hit %zu (%s): Missing target key in seq binidx: %u\n",
+                                 qw.qname.c_str(), hi, r.acc.c_str(), r.tkey);
+                    return 1;
+                }
+                const auto& se = seq_idx.entries[r.tkey];
+                if (se.length < 2) {
+                    std::fprintf(stderr, "FATAL export error on query %s hit %zu (%s): Invalid target record length < 2\n",
+                                 qw.qname.c_str(), hi, r.acc.c_str());
+                    return 1;
+                }
+                int t_seq_len = static_cast<int>(se.length - 2);
+                if (r.tLen != t_seq_len) {
+                    std::fprintf(stderr, "FATAL export error on query %s hit %zu (%s): tLen mismatch in resDB: %d != %d\n",
+                                 qw.qname.c_str(), hi, r.acc.c_str(), r.tLen, t_seq_len);
+                    return 1;
+                }
+                int t_lo = std::min(r.tStart0, r.tEnd0);
+                int t_hi = std::max(r.tStart0, r.tEnd0);
+                if (t_lo < 0 || t_hi >= t_seq_len) {
+                    std::fprintf(stderr, "FATAL export error on query %s hit %zu (%s): Target coords out of bounds %d..%d >= %d\n",
+                                 qw.qname.c_str(), hi, r.acc.c_str(), t_lo, t_hi, t_seq_len);
+                    return 1;
+                }
+                uint32_t slen = static_cast<uint32_t>(t_hi - t_lo + 1);
+                qw.pread_bytes += slen;
+                seq_reqs.push_back({static_cast<uint32_t>(qi), static_cast<uint32_t>(hi),
+                                    se.offset + static_cast<uint64_t>(t_lo), slen});
+            }
+        }
         if (sort_io) {
-            std::sort(seq_order.begin(), seq_order.end(), [&](size_t a, size_t b) {
-                uint32_t ka = kept[a].tkey, kb = kept[b].tkey;
-                uint64_t oa = (ka < seq_idx.hdr->capacity) ? seq_idx.entries[ka].offset : UINT64_MAX;
-                uint64_t ob = (kb < seq_idx.hdr->capacity) ? seq_idx.entries[kb].offset : UINT64_MAX;
-                return oa < ob;
+            std::sort(seq_reqs.begin(), seq_reqs.end(), [](const SeqReq& a, const SeqReq& b) {
+                if (a.abs_off != b.abs_off) return a.abs_off < b.abs_off;
+                return a.slen < b.slen;
             });
         }
-        std::vector<std::string> out_hdrs(nk), out_a3ms(nk), out_afas(nk), out_dnas(also_dna_afa ? nk : 0);
-        std::vector<std::string> errs(nk);
-        int any_err = 0;
-        size_t q_pread_bytes = 0;
 
-        #ifdef _OPENMP
-        #pragma omp parallel for num_threads(threads) schedule(dynamic, 64) reduction(|:any_err) reduction(+:q_pread_bytes)
-        #endif
-        for (size_t oi = 0; oi < nk; oi++) {
-            size_t i = seq_order[oi];
-            const auto& r = kept[i];
-            if (r.tkey >= seq_idx.hdr->capacity || !seq_idx.entries[r.tkey].present) {
-                errs[i] = "Missing target key in seq binidx: " + std::to_string(r.tkey);
-                any_err = 1;
-                continue;
-            }
-            const auto& se = seq_idx.entries[r.tkey];
-            if (se.length < 2) {
-                errs[i] = "Invalid target record length < 2";
-                any_err = 1;
-                continue;
-            }
-            int t_seq_len = static_cast<int>(se.length - 2); // strip trailing \n\0
-            if (r.tLen != t_seq_len) {
-                errs[i] = "tLen mismatch in resDB: resDB.tLen=" + std::to_string(r.tLen) +
-                          " != targetDB len=" + std::to_string(t_seq_len);
-                any_err = 1;
-                continue;
-            }
-            int t_lo = std::min(r.tStart0, r.tEnd0);
-            int t_hi = std::max(r.tStart0, r.tEnd0);
-            if (t_lo < 0 || t_hi >= t_seq_len) {
-                errs[i] = "Target coords out of bounds: " + std::to_string(t_lo) + ".." +
-                          std::to_string(t_hi) + " >= " + std::to_string(t_seq_len);
-                any_err = 1;
-                continue;
-            }
-            size_t slen = static_cast<size_t>(t_hi - t_lo + 1);
-            std::string t_slice(slen, '\0');
-            if (!pread_exact(tseq_fd, &t_slice[0], slen, se.offset + static_cast<uint64_t>(t_lo))) {
-                errs[i] = "pread failed on targetDB";
-                any_err = 1;
-                continue;
-            }
-            q_pread_bytes += slen;
-
-            std::string a3m_s, afa_s, dna_s, emsg;
-            if (!replay_cigar_to_a3m(r, t_slice, a3m_s, afa_s, also_dna_afa ? &dna_s : nullptr, emsg)) {
-                errs[i] = emsg;
-                any_err = 1;
-                continue;
-            }
-
-            // Header format matching result2msa mode 6 zero-based endpoints + explicit relative strand
-            char strand_ch = ((r.qStart0 > r.qEnd0) != (r.tStart0 > r.tEnd0)) ? '-' : '+';
-            std::ostringstream hss;
-            hss << r.acc << '\t' << static_cast<int>(r.bits) << '\t' << r.seqid << '\t' << r.evalue
-                << '\t' << r.qStart0 << '\t' << r.qEnd0 << '\t' << r.qLen
-                << '\t' << r.tStart0 << '\t' << r.tEnd0 << '\t' << r.tLen
-                << '\t' << strand_ch;
-            out_hdrs[i] = hss.str();
-            out_a3ms[i] = std::move(a3m_s);
-            out_afas[i] = std::move(afa_s);
-            if (also_dna_afa) out_dnas[i] = std::move(dna_s);
-        }
-
-        if (any_err) {
-            for (size_t i = 0; i < nk; i++) {
-                if (!errs[i].empty()) {
-                    std::fprintf(stderr, "FATAL export error on query %s hit %zu (%s): %s\n",
-                                 qname.c_str(), i, kept[i].acc.c_str(), errs[i].c_str());
-                    break;
+        struct ChunkSpan { size_t first_idx; size_t last_idx; uint64_t off; size_t len; };
+        std::vector<ChunkSpan> schunks;
+        const uint64_t sgap = sort_io ? (seq_gap_kb * 1024ULL) : 0ULL;
+        const uint64_t max_c = max_chunk_kb * 1024ULL;
+        if (!seq_reqs.empty()) {
+            size_t f = 0;
+            uint64_t cs = seq_reqs[0].abs_off;
+            uint64_t ce = cs + seq_reqs[0].slen;
+            for (size_t i = 1; i < seq_reqs.size(); i++) {
+                uint64_t rs = seq_reqs[i].abs_off;
+                uint64_t re = rs + seq_reqs[i].slen;
+                uint64_t new_end = std::max(ce, re);
+                if (sort_io && rs <= ce + sgap && (new_end - cs) <= max_c) {
+                    ce = new_end;
+                } else {
+                    schunks.push_back({f, i, cs, static_cast<size_t>(ce - cs)});
+                    f = i; cs = rs; ce = re;
                 }
             }
+            schunks.push_back({f, seq_reqs.size(), cs, static_cast<size_t>(ce - cs)});
+        }
+        seq_pread_calls = schunks.size();
+        for (const auto& c : schunks) seq_coalesced_bytes += c.len;
+
+        int any_err = 0;
+        std::mutex err_mtx;
+        std::string first_err_msg;
+        const int eff_seq_threads = std::max(1, std::min<int>(io_threads, static_cast<int>(std::max<size_t>(1, schunks.size()))));
+        #ifdef _OPENMP
+        #pragma omp parallel num_threads(eff_seq_threads) reduction(|:any_err)
+        #endif
+        {
+            std::vector<char> cbuf;
+            std::string t_slice;
+            #ifdef _OPENMP
+            #pragma omp for schedule(dynamic, 8)
+            #endif
+            for (size_t ci = 0; ci < schunks.size(); ci++) {
+                if (any_err) continue;
+                const auto& ch = schunks[ci];
+                if (cbuf.size() < ch.len) cbuf.resize(ch.len);
+                if (!pread_exact(tseq_fd, cbuf.data(), ch.len, ch.off)) {
+                    any_err = 1;
+                    std::lock_guard<std::mutex> lk(err_mtx);
+                    if (first_err_msg.empty()) first_err_msg = "pread failed on targetDB";
+                    continue;
+                }
+                for (size_t ri = ch.first_idx; ri < ch.last_idx; ri++) {
+                    const auto& sr = seq_reqs[ri];
+                    auto& qw = qworks[sr.qi];
+                    const auto& r = qw.kept[sr.hi];
+                    t_slice.assign(cbuf.data() + static_cast<size_t>(sr.abs_off - ch.off), sr.slen);
+
+                    std::string a3m_s, afa_s, dna_s, emsg;
+                    if (!replay_cigar_to_a3m(r, t_slice, a3m_s, afa_s, also_dna_afa ? &dna_s : nullptr, emsg)) {
+                        any_err = 1;
+                        std::lock_guard<std::mutex> lk(err_mtx);
+                        if (first_err_msg.empty()) {
+                            first_err_msg = "query " + qw.qname + " hit " + std::to_string(sr.hi) +
+                                            " (" + r.acc + "): " + emsg;
+                        }
+                        break;
+                    }
+                    char strand_ch = ((r.qStart0 > r.qEnd0) != (r.tStart0 > r.tEnd0)) ? '-' : '+';
+                    std::ostringstream hss;
+                    hss << r.acc << '\t' << static_cast<int>(r.bits) << '\t' << r.seqid << '\t' << r.evalue
+                        << '\t' << r.qStart0 << '\t' << r.qEnd0 << '\t' << r.qLen
+                        << '\t' << r.tStart0 << '\t' << r.tEnd0 << '\t' << r.tLen
+                        << '\t' << strand_ch;
+                    qw.out_hdrs[sr.hi] = hss.str();
+                    qw.out_a3ms[sr.hi] = std::move(a3m_s);
+                    qw.out_afas[sr.hi] = std::move(afa_s);
+                    if (also_dna_afa) qw.out_dnas[sr.hi] = std::move(dna_s);
+                }
+            }
+        }
+        if (any_err) {
+            std::fprintf(stderr, "FATAL export error: %s\n", first_err_msg.c_str());
             return 1;
         }
+    }
+    double t_seq_io_cigar_s = now_sec() - t_seq0;
 
-        // Write .a3m, .afa, and optional .dna.afa with strict pre-check + immediate cleanup registration
+    // STAGE 5: Parallel buffered output writing with rollback registration
+    double t_write0 = now_sec();
+    int write_err = 0;
+    std::mutex out_mtx;
+    #ifdef _OPENMP
+    #pragma omp parallel for num_threads(threads) schedule(dynamic, 1) reduction(|:write_err)
+    #endif
+    for (size_t qi = 0; qi < nq; qi++) {
+        if (write_err) continue;
+        const auto& qw = qworks[qi];
+        const size_t nk = qw.kept.size();
+        const std::string p_a3m = out_dir + "/" + qw.qname + ".a3m";
+        const std::string p_afa = out_dir + "/" + qw.qname + ".afa";
+        const std::string p_dna = out_dir + "/" + qw.qname + ".dna.afa";
+
+        std::vector<char> buf1(1 << 18), buf2(1 << 18), buf3(also_dna_afa ? (1 << 18) : 1);
+        std::ofstream fa3m, fafa, fdna;
+        fa3m.rdbuf()->pubsetbuf(buf1.data(), static_cast<std::streamsize>(buf1.size()));
+        fafa.rdbuf()->pubsetbuf(buf2.data(), static_cast<std::streamsize>(buf2.size()));
+        if (also_dna_afa) fdna.rdbuf()->pubsetbuf(buf3.data(), static_cast<std::streamsize>(buf3.size()));
+
+        fa3m.open(p_a3m, std::ios::binary | std::ios::trunc);
+        fafa.open(p_afa, std::ios::binary | std::ios::trunc);
+        if (also_dna_afa) fdna.open(p_dna, std::ios::binary | std::ios::trunc);
         {
-            const std::string p_a3m = out_dir + "/" + qname + ".a3m";
-            const std::string p_afa = out_dir + "/" + qname + ".afa";
-            const std::string p_dna = out_dir + "/" + qname + ".dna.afa";
-            auto check_not_dir = [](const std::string& path) -> bool {
-                struct stat st{};
-                if (lstat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return false;
-                return true;
-            };
-            if (!check_not_dir(p_a3m) || !check_not_dir(p_afa) || (also_dna_afa && !check_not_dir(p_dna))) {
-                std::fprintf(stderr, "FATAL output file path occupied by directory for query %s\n", qname.c_str());
-                return 1;
-            }
-
-            std::ofstream fa3m(p_a3m, std::ios::binary | std::ios::trunc);
+            std::lock_guard<std::mutex> lk(out_mtx);
             if (fa3m.is_open()) created_outputs.push_back(p_a3m);
-            std::ofstream fafa(p_afa, std::ios::binary | std::ios::trunc);
             if (fafa.is_open()) created_outputs.push_back(p_afa);
-            std::ofstream fdna;
-            if (also_dna_afa) {
-                fdna.open(p_dna, std::ios::binary | std::ios::trunc);
-                if (fdna.is_open()) created_outputs.push_back(p_dna);
-            }
-            if (!fa3m.is_open() || !fafa.is_open() || (also_dna_afa && !fdna.is_open())) {
-                std::fprintf(stderr, "FATAL failed to open output files for query %s in %s\n",
-                             qname.c_str(), out_dir.c_str());
-                return 1;
-            }
-
-            fa3m << '>' << qname << '\n' << qseq_rna << '\n';
-            fafa << '>' << qname << '\n' << qseq_rna << '\n';
-            if (also_dna_afa) fdna << '>' << qname << '\n' << qseq_dna << '\n';
-
-            for (size_t i = 0; i < nk; i++) {
-                fa3m << '>' << out_hdrs[i] << '\n' << out_a3ms[i] << '\n';
-                fafa << '>' << out_hdrs[i] << '\n' << out_afas[i] << '\n';
-                if (also_dna_afa) fdna << '>' << out_hdrs[i] << '\n' << out_dnas[i] << '\n';
-            }
-
-            fa3m.flush(); fa3m.close();
-            fafa.flush(); fafa.close();
-            if (also_dna_afa) { fdna.flush(); fdna.close(); }
-            if (!fa3m || !fafa || (also_dna_afa && !fdna)) {
-                std::fprintf(stderr, "FATAL write/flush/close error on output files for query %s\n", qname.c_str());
-                return 1;
-            }
-
-            auto verify_out = [](const std::string& path) -> bool {
-                struct stat st{};
-                return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
-            };
-            if (!verify_out(p_a3m) || !verify_out(p_afa) || (also_dna_afa && !verify_out(p_dna))) {
-                std::fprintf(stderr, "FATAL output verification failed for query %s\n", qname.c_str());
-                return 1;
-            }
+            if (also_dna_afa && fdna.is_open()) created_outputs.push_back(p_dna);
         }
+        if (!fa3m.is_open() || !fafa.is_open() || (also_dna_afa && !fdna.is_open())) {
+            write_err = 1;
+            continue;
+        }
+
+        fa3m << '>' << qw.qname << '\n' << qw.qseq_rna << '\n';
+        fafa << '>' << qw.qname << '\n' << qw.qseq_rna << '\n';
+        if (also_dna_afa) fdna << '>' << qw.qname << '\n' << qw.qseq_dna << '\n';
+
+        for (size_t i = 0; i < nk; i++) {
+            fa3m << '>' << qw.out_hdrs[i] << '\n' << qw.out_a3ms[i] << '\n';
+            fafa << '>' << qw.out_hdrs[i] << '\n' << qw.out_afas[i] << '\n';
+            if (also_dna_afa) fdna << '>' << qw.out_hdrs[i] << '\n' << qw.out_dnas[i] << '\n';
+        }
+        fa3m.flush(); fa3m.close();
+        fafa.flush(); fafa.close();
+        if (also_dna_afa) { fdna.flush(); fdna.close(); }
+        if (!fa3m || !fafa || (also_dna_afa && !fdna)) {
+            write_err = 1;
+            continue;
+        }
+        auto verify_out = [](const std::string& path) -> bool {
+            struct stat st{};
+            return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
+        };
+        if (!verify_out(p_a3m) || !verify_out(p_afa) || (also_dna_afa && !verify_out(p_dna))) {
+            write_err = 1;
+            continue;
+        }
+    }
+    if (write_err) {
+        std::fprintf(stderr, "FATAL write/flush/verification error in %s\n", out_dir.c_str());
+        return 1;
+    }
+    double t_write_s = now_sec() - t_write0;
+
+    std::vector<std::string> json_items;
+    json_items.reserve(nq);
+    size_t total_rows_exported = 0;
+    size_t total_raw_intervals = 0;
+    size_t total_unique_targets = 0;
+    size_t total_pread_bytes = 0;
+    for (size_t qi = 0; qi < nq; qi++) {
+        const auto& qw = qworks[qi];
+        const size_t nk = qw.kept.size();
         total_rows_exported += nk;
-        total_raw_intervals += q_raw_intervals;
-        total_unique_targets += q_unique_targets;
-        total_pread_bytes += q_pread_bytes;
+        total_raw_intervals += qw.raw_intervals;
+        total_unique_targets += qw.unique_targets;
+        total_pread_bytes += qw.pread_bytes;
         std::ostringstream jss;
-        jss << "{\"qkey\": " << qe.qkey
-            << ", \"query\": \"" << qname << "\", \"rows\": " << (nk + 1)
+        jss << "{\"qkey\": " << qw.qkey
+            << ", \"query\": \"" << qw.qname << "\", \"rows\": " << (nk + 1)
             << ", \"hits\": " << nk
-            << ", \"raw_intervals\": " << q_raw_intervals
-            << ", \"unique_targets\": " << q_unique_targets
+            << ", \"raw_intervals\": " << qw.raw_intervals
+            << ", \"unique_targets\": " << qw.unique_targets
             << ", \"retained_rows\": " << nk
-            << ", \"pread_bytes\": " << q_pread_bytes << "}";
+            << ", \"pread_bytes\": " << qw.pread_bytes << "}";
         json_items.push_back(jss.str());
     }
 
@@ -1345,14 +1512,26 @@ int main(int argc, char** argv) {
     uint64_t d_rchar = (rchar1 >= rchar0) ? (rchar1 - rchar0) : 0;
     uint64_t d_rbytes = (rbytes1 >= rbytes0) ? (rbytes1 - rbytes0) : 0;
     std::printf(
-        "{\"schema_version\": 2, \"mode\": \"%s\", \"sort_io\": %s, \"queries\": %zu, \"total_hits\": %zu, "
+        "{\"schema_version\": 2, \"exporter_version\": 3, \"mode\": \"%s\", \"sort_io\": %s, "
+        "\"threads\": %d, \"io_threads\": %d, \"hdr_gap_kb\": %zu, \"seq_gap_kb\": %zu, "
+        "\"queries\": %zu, \"total_hits\": %zu, "
         "\"total_raw_intervals\": %zu, \"total_unique_targets\": %zu, \"total_retained_rows\": %zu, "
+        "\"global_unique_tkeys\": %zu, \"hdr_pread_calls\": %zu, \"hdr_coalesced_mb\": %.3f, "
+        "\"seq_pread_calls\": %zu, \"seq_coalesced_mb\": %.3f, "
         "\"logical_slice_mb\": %.3f, \"proc_rchar_mb\": %.3f, \"proc_read_bytes_mb\": %.3f, "
-        "\"ru_minflt\": %ld, \"ru_majflt\": %ld, \"wall_s\": %.4f, \"per_query\": [",
-        mode.c_str(), sort_io ? "true" : "false", q_entries.size(), total_rows_exported,
+        "\"ru_minflt\": %ld, \"ru_majflt\": %ld, "
+        "\"stage_s\": {\"parse\": %.4f, \"hdr_io\": %.4f, \"dedup\": %.4f, \"seq_io_cigar\": %.4f, \"write\": %.4f}, "
+        "\"wall_s\": %.4f, \"per_query\": [",
+        mode.c_str(), sort_io ? "true" : "false",
+        threads, io_threads, hdr_gap_kb, seq_gap_kb,
+        nq, total_rows_exported,
         total_raw_intervals, total_unique_targets, total_rows_exported,
+        hdr_reqs.size(), hdr_pread_calls, hdr_coalesced_bytes / 1048576.0,
+        seq_pread_calls, seq_coalesced_bytes / 1048576.0,
         total_pread_bytes / 1048576.0, d_rchar / 1048576.0, d_rbytes / 1048576.0,
-        d_minflt, d_majflt, elapsed_s
+        d_minflt, d_majflt,
+        t_parse_s, t_hdr_io_s, t_dedup_s, t_seq_io_cigar_s, t_write_s,
+        elapsed_s
     );
     for (size_t i = 0; i < json_items.size(); i++) {
         std::printf("%s%s", json_items[i].c_str(), (i + 1 < json_items.size()) ? ", " : "");

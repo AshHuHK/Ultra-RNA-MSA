@@ -771,6 +771,27 @@ class TestUltraRMSAUtils(unittest.TestCase):
             )
             self.assertNotEqual(p_ovf.returncode, 0)
 
+            # 8. v3 global cross-query coalesced I/O & stage telemetry parity (--no-sort-io vs coalesced)
+            make_mmseqs_db(d / "res", rs_sub, 5)
+            p_raw = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(d / "out_v3_raw"),
+                 "--mode", "dedup", "--also-dna-afa", "--no-sort-io", "--hdr-gap-kb", "0", "--seq-gap-kb", "0", "--io-threads", "2"],
+                capture_output=True, text=True, check=True,
+            )
+            p_coal = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(d / "out_v3_coal"),
+                 "--mode", "dedup", "--also-dna-afa", "--hdr-gap-kb", "64", "--seq-gap-kb", "64", "--io-threads", "4"],
+                capture_output=True, text=True, check=True,
+            )
+            j_coal = json.loads(p_coal.stdout)
+            self.assertEqual(j_coal.get("exporter_version"), 3)
+            self.assertIn("stage_s", j_coal)
+            for k in ("parse", "hdr_io", "dedup", "seq_io_cigar", "write"):
+                self.assertIn(k, j_coal["stage_s"])
+            self.assertLessEqual(j_coal["hdr_pread_calls"], j_coal["global_unique_tkeys"])
+            for fn in ("qa.a3m", "qa.afa", "qa.dna.afa", "qb.a3m", "qb.afa", "qb.dna.afa"):
+                self.assertEqual((d / "out_v3_raw" / fn).read_bytes(), (d / "out_v3_coal" / fn).read_bytes())
+
     def test_s48_protenix_entry_mask_contract_and_strict_plddt(self):
         import json, subprocess, sys
         import numpy as np

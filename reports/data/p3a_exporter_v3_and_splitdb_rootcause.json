@@ -1,0 +1,73 @@
+{
+  "phase": "Phase 3A",
+  "date_utc": "2026-12-29",
+  "motivation": "Directly addresses Codex #1 §51 §5 priorities: (1) explain & fix fast_resdb2a3m 245.7s 3-iter export regression vs native result2msa 57.2s; (2) isolate the exact root causes of the 12-family pre-dedup raw-interval gap between split-DB gpuserver (ultra_fast_default) and monolithic targetDB_gpu (riboseek_vanilla_1iter_gpu).",
+  "part1_fast_resdb2a3m_v3_cold_cache_optimization": {
+    "root_cause_of_v2_regression": "fast_resdb2a3m v2 looped query-by-query (65 separate passes), issuing 221,086 un-coalesced synchronous random pread() RPCs across 16 threads with POSIX_FADV_RANDOM onto cold distributed SSD storage (targetDB_h 902 MB + targetDB 18.5 GB). Under cold cache (POSIX_FADV_DONTNEED) v2 required 85.138s on Retrieval-65 ultra_fast_3iter (105,131 hits) and 57.194s on ultra_fast_loose (66,623 hits), inflating to 245.705s under concurrent 6x24c qnhmmer I/O contention.",
+    "v3_architecture": [
+      "Stage 1: Parse & strictly validate all Q resDB query records upfront before touching output paths.",
+      "Stage 2: Deduplicate target keys globally across all queries (115,955 rows -> 100,199 unique tkeys), sort globally by targetDB_h offset, coalesce spans within 64 KiB (max 2 MiB) -> 536 sequential header pread() RPCs (216x RPC reduction, 0.50s cold).",
+      "Stage 3: Parallel per-query deterministic all/dedup filtering (exact v2 comparator).",
+      "Stage 4: Collect all kept slices globally across all queries, sort by targetDB offset, coalesce within 64 KiB (max 2 MiB) -> 66,371 chunks at io_threads=32, performing in-place CIGAR replay inside each thread-local chunk buffer.",
+      "Stage 5: Parallel 256 KiB buffered output writing with rollback CleanupGuard + stage_s telemetry JSON."
+    ],
+    "default_tuned_params": {
+      "io_threads": 32,
+      "hdr_gap_kb": 64,
+      "seq_gap_kb": 64,
+      "max_chunk_kb": 2048
+    },
+    "parity_verification": {
+      "bit_exact_diff_vs_v2_workloads": {
+        "H33_default": "99/99 files byte-identical",
+        "R65_default": "195/195 files byte-identical",
+        "R65_loose": "195/195 files byte-identical",
+        "R65_3iter": "195/195 files byte-identical",
+        "total": "684/684 files byte-identical"
+      },
+      "adversarial_contracts": "s43_contract.py PASS, s45_extra.py PASS, tests/test_ultra_rmsa.py 17/17 PASS (incl. v3 coalesced parity & telemetry check)"
+    },
+    "benchmarks_cold_and_warm": [
+      {"workload": "Held-Out-33 default", "hits": 1378, "v2_cold_s": 2.200, "v3_cold_s": 0.732, "cold_speedup": 3.01, "v3_warm_s": 0.044, "native_result2msa_warm_s": 8.616, "vs_native_cold_x": 11.77, "vs_native_warm_x": 195.8},
+      {"workload": "Retrieval-65 default", "hits": 26434, "v2_cold_s": 29.974, "v3_cold_s": 3.237, "cold_speedup": 9.26, "v3_warm_s": 0.319, "native_result2msa_warm_s": 92.416, "vs_native_cold_x": 28.55, "vs_native_warm_x": 289.7},
+      {"workload": "Retrieval-65 loose", "hits": 66623, "v2_cold_s": 57.194, "v3_cold_s": 4.501, "cold_speedup": 12.71, "v3_warm_s": 0.514, "native_result2msa_warm_s": null, "vs_native_cold_x": null, "vs_native_warm_x": null},
+      {"workload": "Retrieval-65 3iter", "hits": 105131, "v2_cold_s": 85.138, "v3_cold_s": 5.075, "cold_speedup": 16.78, "v3_warm_s": 1.153, "native_result2msa_warm_s": 57.175, "vs_native_cold_x": 11.27, "vs_native_warm_x": 49.59}
+    ],
+    "io_threads_sweep_3iter_cold_g64": {
+      "io24_s": 6.112,
+      "io32_s": 5.075,
+      "io48_s": 8.525,
+      "io64_s": 9.293,
+      "io128_s": 14.025
+    },
+    "seq_gap_sweep_3iter_cold_io64": {
+      "g0_s": 13.010,
+      "g16_s": 10.811,
+      "g64_s": 6.304,
+      "g128_s": 6.625,
+      "g256_s": 6.970
+    },
+    "projected_3iter_batch65_impact": "Replacing v2 export (245.705s under contention / 85.138s cold) with v3 (5.075s cold / 1.153s warm) eliminates export as a bottleneck on ultra_fast_3iter (total drops from 1,425.2s to ~1,184.6s cold = 1.60x vs riboseek_direct_3iter_gpu 1,895.8s, matching the 1.56x search speedup)."
+  },
+  "part2_12family_prededup_splitdb_root_cause": {
+    "database_geometry_comparison": {
+      "targetDB_parent": {"entries": 14102053, "total_bytes": 18482555507, "max_rec_len": 2480594, "gt10k_entries": 150499},
+      "targetDB_gpu_monolithic": {"entries": 14102053, "total_bytes": 18482555507, "max_rec_len": 2480594, "gt10k_entries": 150499},
+      "targetDB_split_gpu": {"entries": 14583005, "total_bytes": 18626373328, "max_rec_len": 10002, "gt10k_entries_boundary": 471575}
+    },
+    "exact_bitscore_evalue_ratio_27798_pairs": {
+      "n_matched_pairs": 27798,
+      "E_fast_over_E_van_min": 0.974714,
+      "E_fast_over_E_van_p10": 1.005568,
+      "E_fast_over_E_van_median": 1.053439,
+      "E_fast_over_E_van_p90": 1.144348,
+      "E_fast_over_E_van_max": 3.553980
+    },
+    "three_verified_mechanisms": [
+      "Mechanism A (Split-DB effective size & E-value scaling): Splitting 150,499 >10 kb contigs into overlapping 10 kb windows increases targetDB_split_gpu entries by +480,952 (+3.41%) and shifts per-hit Karlin-Altschul E-values upward (median E_fast/E_van = 1.053, p90 = 1.144, max = 3.554), pushing borderline vanilla hits (E ~ 9.6e-4..9.9e-4) above the -e 1e-3 cutoff (e.g., RF01855 2 hits at 9.875e-4, RF02546 2 hits at 9.677e-4).",
+      "Mechanism B (Deep >10 kb contig window recovery): targetDB_split_gpu recovers valid high-scoring hits deep inside 17-85 kb contigs (RF00358 tPos=69,209/81,089 E=5.47e-7; RF01390 tPos=9,864/17,380 E=1.62e-5; RF02166 tPos=59,930/85,448 E=7.37e-4; RF00893 tPos=19,795/20,845 E=9.81e-6) missed or shifted in monolithic targetDB_gpu.",
+      "Mechanism C (Prefilter K=5000 slot crowding by split chunks on saturated queries): On saturated queries like RF01390 (7,754 fast rows vs 7,850 van rows), multiple overlapping 10 kb chunks of the same >10 kb parent contig consume multiple prefilter slots under client --max-seqs 5000 before offsetalignment merges them back to parent keys, crowding out 71 borderline shorter targets (explaining 71/75 of the total vanilla-only parent keys across Retrieval-60)."
+    ],
+    "engineering_fix_implication": "On saturated queries, raising client --max-seqs modestly (e.g., 6000-7500 when searching targetDB_split_gpu against a 10k gpuserver) or deduplicating split-chunk parent keys inside gpuserver before top-K truncation would eliminate Mechanism C slot crowding; Mechanism A/B are intrinsic properties of pre-split <=10 kb GPU DB geometry."
+  }
+}

@@ -43,6 +43,7 @@ class ToolPaths:
             "ULTRA_RMSA_FAST_RESDB2A3M",
             _first_existing(
                 [
+                    str(Path(__file__).resolve().parent.parent / "rmsa-opt/fast_resdb2a3m/fast_resdb2a3m"),
                     "/inspire/ssd/project/sais-lifescience/public/linzq_hzh/rmsa/work_agy/exp_probes/fast_resdb2a3m",
                     shutil.which("fast_resdb2a3m") or "",
                 ]
