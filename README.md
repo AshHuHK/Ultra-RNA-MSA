@@ -9,14 +9,36 @@ Evaluated on `1× NVIDIA H800 80GB` + `24-core AVX-512 CPU` across controlled DE
 | Track / Mode | Scope & Database | Speed | Accuracy / Equivalence | Artifact |
 |---|---|---|---|---|
 | **`ultra-rmsa --mode strict`** (`opt7`, Pure 24-core CPU) | Replaces `rMSA.pl` end-to-end (`500 MB` DEV 3 buckets) | **`7.71×`** vs A1 (`9,124.5 s → 1,183.4 s`; Perl `opt7` `1,181.0 s`) | **Strict 0-bit identical** `query.afa` SHA-256 across **all 3/3 buckets** (`r_le300_01`, `r_b301_450_01`, `r_gt450_01`), exact `query.dbn` & `contact.txt` parity, 11/11 hardened unit tests PASS | [`ultra_rmsa/`](ultra_rmsa/), [`reports/data/py_strict_3bucket_summary.json`](reports/data/py_strict_3bucket_summary.json) |
-| **`ultra-rmsa --mode fast`** (`AF3_c90` Full-Scale GPU + `fast_resdb2a3m`) | Unified 90%-clustered full AF3 DB (`28.92M → 14.10M` reps, `18 GB`) + O(1) `binidx` C++17 exporter | **`2.97 s/q`** (`batch-15`: `44.49 s`) / **`4.63 s/q`** (`batch-6`: `27.76 s`) / **`6.69 s/q`** (`batch-3`: `20.06 s`); `fast_resdb2a3m` **`0.138 s`** (**`79×`** vs `result2msa` `10.89 s`, **`54×`** vs `convertalis` `7.45 s`) | **100% exact parity** on all `13,174/13,174` intervals vs `result2msa` and `13,165/13,165` full-IUPAC vs `convertalis`; `0/13,165` orientation errors; `K-1/K/K+1` saturation & exact ties verified; **#1 on dev Post-2021 `Protenix-v2`** (Top-1 TM **`0.6091`**, Best-5 TM **`0.6574`**) | [`rmsa-opt/fast_resdb2a3m/`](rmsa-opt/fast_resdb2a3m/), [`reports/data/p2_track1_h800_summary.json`](reports/data/p2_track1_h800_summary.json) |
+| **`ultra-rmsa --mode fast`** (`AF3_c90` Full-Scale GPU + `fast_resdb2a3m`) | Unified 90%-clustered full AF3 DB (`28.92M → 14.10M` reps, `18 GB`) + O(1) `binidx` C++17 exporter | **`2.97 s/q`** (`batch-15`: `44.49 s`) / **`3.01 s/q`** (`Retrieval-65`: `195.8 s`, **`3.54×`** vs vanilla 1-iter) / **`1.94 s/q`** (`Held-Out-33`: `63.9 s`, **`1.80×`** vs vanilla 1-iter); `fast_resdb2a3m` **`0.138 s`** on small batch (`79×` vs `result2msa`; large 3-iter export regression under investigation) | Same-iter numeric non-inferiority PASS on Retrieval-60 (`60/60` exact TP sets, `Rec60=0.6080`) & Held-Out-33 (`Top-1 TM=0.3647 vs 0.3657`, `LB95=-0.0033`); primary 1-iter vs 3-iter Direct **FAIL** (`ΔRec=-0.2646`, `ΔTM=-0.0044, LB95=-0.0128, 9g4r_A -0.1019`) | [`rmsa-opt/fast_resdb2a3m/`](rmsa-opt/fast_resdb2a3m/), [`reports/PHASE2_TRACK2_FAIR_BENCHMARK_REPORT.md`](reports/PHASE2_TRACK2_FAIR_BENCHMARK_REPORT.md) |
 | **Shadow `fp7 → 2Di` GPU Prefilter (`libmarv sm_90`)** | Exact Infernal 1.1.3 runtime `rbv/xBv/T` upper-envelope on H800 (`23 CMs × 4 modes` + 3-model `[358,504,1533]` adversarial + `256.6 Mb` RNAcentral) | **`6.4–99.2 ms`** per `256.6 Mb` scan (`250×–464×` vs 1-core CPU SSV); archived as verified zero-miss shadow (`0.975×–1.098×` replay vs unmodified 24-core `qcmsearch`) | **`FN = 0`** across `1.43M` 2Mb checks, `246` adversarial checks (`max_score=4,777 > 2048`, truncated-CM negative control `rc=1`, per-chunk `int8 == no-int8`), and `387,967` 256.6 Mb positives; **100% byte-identical vs unmodified native `qcmsearch`** | [`benchmarks/shadow_fp7/`](benchmarks/shadow_fp7/) |
 | **Track C: `Infernal-GPU V4` (`cmcalibrate`)** | 4-mode GPU `cmcalibrate` (5-CM DEV panel, E2b `CMRenormalize` fix) | **`5.253×`** (`1,345.6 s → 256.2 s`) | `ECMLC` max `\|Δμ\| = 0.00155 bits`, `ECMGC = 0.00350 bits` | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
 | **Track I: `Infernal-GPU V4` (`cmsearch`)** | GPU `cmsearch` (`20 CM × 2 Mb` DEV panel) | **`3.525×`** (`585.9 s → 166.2 s`) | `19/20` CMs exact; `RF00028` (`LCAE01000016.1/1-627`) pinned open 7-nt `seq_to` boundary drift (`459 → 452`, `Δscore = -0.0054 bits`) | [`infernal-gpu-opt/`](infernal-gpu-opt/), [`reports/data/rf00028_v4_boundary_pin.json`](reports/data/rf00028_v4_boundary_pin.json) |
 
 ---
 
-## Zero-Leakage Post-2021 Experimental RNA 3D Folding (`Protenix-v2`)
+## Phase 2 Track 2: Full-Scale `AF3_c90` Fair Benchmarks (Audit-Verified `§51`)
+
+Evaluated head-to-head on identical `AF3_c90` (`14,102,053` sequences, `19.4 GB`) across **Retrieval-60** (`60` independent Rfam families, `13,119` positives) and **Held-Out-33** (`33` stratified post-`2021-09-30` targets × `9` arms × `5` paired seeds × `5` samples = `1,485` folds / `7,425` samples on `Protenix-v2`, `use_template=False`; independently coordinate-rescored to `<4.27e-14` max abs error). Full analysis, timing regimes, leave-one-out sensitivity, and archival errata are documented in [`reports/PHASE2_TRACK2_FAIR_BENCHMARK_REPORT.md`](reports/PHASE2_TRACK2_FAIR_BENCHMARK_REPORT.md) and [`reports/data/p2_track2_archived_summary.json`](reports/data/p2_track2_archived_summary.json).
+
+| Arm | Ret-65 Avg (s/q) | Ret-60 Macro Recall | H33 MSA Avg (s/q) | H33 Top-1 TM | H33 Top-1 lDDT30 | H33 Top-1 RMSD (Å) | H33 Best-5 TM |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `query_only` | — | — | — | 0.3229 | 0.4421 | 14.218 | 0.3508 |
+| `mmseqs20_cpu_24c` (24c CPU) | 8.74 | 0.3601 | — | — | — | — | — |
+| `blastn_24c` (24c CPU, converted DB) | 4.97 | 0.4847 | 3.93 | 0.3515 | 0.4710 | 12.822 | 0.3772 |
+| `qnhmmer_24c` (iso12 / iso6 24c*) | 1,001.21* | 0.4900 | 415.24* | 0.3507 | 0.4713 | 12.692 | 0.3782 |
+| `riboseek_vanilla_1iter_gpu` | 10.66 | 0.6080 | 3.49 | 0.3657 | 0.4804 | 11.965 | 0.3899 |
+| **`ultra_fast_default` (1-iter GPU)** | **3.01** | **0.6080** | **1.94** | **0.3647** | **0.4806** | **11.945** | **0.3907** |
+| `ultra_fast_loose` (1-iter `e=10`*) | 4.39 | 0.7459 | 1.32 (warm) | 0.3737* | 0.4783 | 12.743 | 0.3967* |
+| `ultra_auto_frozen` (identical A3Ms to loose*) | — | — | 3.26 (cascade est) | 0.3732* | 0.4778 | 12.673 | 0.3966* |
+| `ultra_fast_cmalign` (composite refine) | — | — | +3.15 refine | 0.3469 | 0.4642 | 13.065 | 0.3788 |
+| `ultra_fast_3iter` (exploratory) | 21.93 | 0.8723 | — | — | — | — | — |
+| `riboseek_direct_3iter_gpu` (3-iter ref) | 29.17 | **0.8726** | 15.68 | 0.3691 | **0.4861** | 11.950 | 0.3937 |
+
+*\*Key audit caveats (`§51`)*: (1) Primary comparison `ultra_fast_default` vs `riboseek_direct_3iter_gpu` **did not pass** non-inferiority gates on Retrieval-60 (`-0.2646`) or Held-Out-33 (`ΔTM=-0.004360, LB95=-0.012769, 9g4r_A -0.101920`); (2) Same-iter bridge `ultra_fast_default` vs `riboseek_vanilla_1iter_gpu` **passed** numeric non-inferiority (`3.54×` / `1.80×`), with disclosed pre-dedup differences (not row-by-row lossless); (3) `ultra_fast_loose` rank depends on single target `8k7w_A` (leave-one-out `loose − default = -0.0063`) and `ultra_auto_frozen` produced byte-identical A3Ms to `loose` on all 33 targets (quantifying Protenix-v2 `bf16` rerun jitter `mean |ΔTM|=0.0064`); (4) `qnhmmer_24c` per-query times come from isolated 24c subsets (`iso12`/`iso6`, excluding deferred reprojection), so arithmetic ratios vs batched GPU arms are cross-regime; (5) Holm-Bonferroni adjusted two-sided Wilcoxon `p = 1.0` across all 32 Held-Out-33 pairs.
+
+---
+
+## Zero-Leakage Post-2021 Experimental RNA 3D Folding — DEV-6 Pilot (`Protenix-v2`)
 
 6 single-chain experimental RNA monomers released **strictly after `2021-09-30`** (`7eqj`, `8fcs`, `8t5o`, `7mlw`, `8s95`, `7sam`; release dates `2021-12` to `2025-02`), folded with official `protenix-v2.pt` (`N_cycle=10`, `N_sample=5`, `bf16`, `use_rna_msa=True`, fixed seed `42`):
 
@@ -88,7 +110,7 @@ Ultra-RNA-MSA/
 │   ├── db_builder.py                          # Length-guarded (<=10kb) Linclust-90 + GPU DB + SSI builder
 │   ├── ss_prior.py                            # RNAfold MFE & RibonanzaNet2 SHAPE-guided folding
 │   └── utils.py                               # FASTA/A3M/AFA utils, fastNf wrapper, StageTracer
-├── tests/test_ultra_rmsa.py                   # Unit tests (15/15 PASS; strict/auto versioned/orientation/CIGAR/T-U Nf)
+├── tests/test_ultra_rmsa.py                   # Unit tests (17/17 PASS; strict/auto/exporter/Protenix entry contracts)
 ├── rmsa-opt/                                  # Track A C/C++ kernels, Infernal AVX-512 + E2, & fast_resdb2a3m O(1) exporter
 ├── infernal-gpu-opt/                          # Track C & I CUDA kernels + E2b CMRenormalize fix
 ├── benchmarks/
@@ -97,6 +119,7 @@ Ultra-RNA-MSA/
 │   ├── shadow_fp7/                            # Zero-miss (FN=0) fp7->2Di libmarv H800 shadow prefilter + proof
 │   └── nextgen/                               # Cluster90 hybrid, 2x2 b33c5c3 ablation & Protenix-v2 3D scripts
 └── reports/
+    ├── PHASE2_TRACK2_FAIR_BENCHMARK_REPORT.md # Audit-verified (§51) Retrieval-60 & Held-Out-33 benchmark report
     ├── TECHNICAL_REPORT.md                    # Full consolidated technical report (ZH)
     ├── H800_Infernal_rMSA_5x_Plan.md          # Original optimization blueprint
     ├── TASK_LOG_dev_audit.md                  # Peer-reviewed engineering audit log (§1–§32)

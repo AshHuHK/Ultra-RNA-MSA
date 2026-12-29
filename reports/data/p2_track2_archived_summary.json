@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "archive_date_utc": "2026-12-29",
+  "verified_code_commit": "44dd412942da3e0ba76a6243a3823c6af336b333",
+  "codex_audit_section": 51,
+  "codex_audit_status": "CONVERGED",
+  "codex_review_artifact": "work_codex1/s51_review.md",
+  "codex_errata_artifact": "work_codex1/s51_errata.jsonl",
+  "database": {
+    "name": "AF3_c90",
+    "sequences": 14102053,
+    "fasta_gb": 19.4,
+    "blast_converted_db_note": "109 sequences affected by makeblastdb conversion (1 omitted, 108 shortened; 0 in Retrieval-60 ground truth)"
+  },
+  "model_provenance": {
+    "model": "Protenix-v2",
+    "repo_commit": "85767b8",
+    "checkpoint": "protenix-v2.pt",
+    "checkpoint_bytes": 1859785497,
+    "checkpoint_sha256": "8f931f9774a396b67033d0e58628e1834f4a1448165e04254b40a780b0c0d599",
+    "documented_cutoff": "2021-09-30",
+    "use_template": false,
+    "precision": "bf16",
+    "n_cycle": 10,
+    "n_sample": 5,
+    "seeds": [42, 101, 202, 303, 404],
+    "top1_selector": "summary_confidence.plddt (single unrounded source)",
+    "independent_rescore_max_abs_err": {
+      "tm": "<2.45e-15",
+      "lddt30": "<1.12e-16",
+      "rmsd_angstrom": "<4.27e-14"
+    }
+  },
+  "verdict_summary": {
+    "primary_default_1iter_vs_direct_3iter_retrieval60": "FAIL (dRec=-0.264613, LB95=-0.319944, worst RF01219=-0.750000; 9.68x batch MSA speedup)",
+    "primary_default_1iter_vs_direct_3iter_heldout33": "FAIL (dTM=-0.004360, LB95=-0.012769 vs -0.010; dLDDT30=-0.005449, LB95=-0.014730; dRMSD=-0.005479 A, UB95=+0.382179 A PASS; worst 9g4r_A=-0.101920 vs -0.10; Wilcoxon p=0.672024; 8.10x batch MSA speedup; neither non-inferiority nor statistically significant degradation established)",
+    "secondary_same_iter_bridge_default_vs_vanilla_1iter": "PASS numeric non-inferiority on panel (Retrieval-60: 60/60 exact TP sets, dRec=0.000000, 3.54x; Held-Out-33: dTM=-0.001003, LB95=-0.003303, dLDDT30=+0.000217, LB95=-0.002173, dRMSD=-0.019879 A, UB95=+0.178258 A, 0 drops>0.10, 1.80x; NOT row-by-row lossless: 56/60 evaluable URS sets, 48/60 coord+CIGAR multisets on Retrieval-60; 30/33 exported multisets, 23/33 order, 115/165 input feature digests on Held-Out-33)",
+    "exploratory_fast_3iter_vs_direct_3iter_retrieval60": "PASS retrieval gate (dRec=-0.000254, LB95=-0.000539, worst RF03896=-0.007246; 1.33x total, search 1.56x, export regression 245.705s vs native 57.175s; no paired 3D folding arm yet)",
+    "multiple_testing_note": "Across 32 directed Held-Out-33 comparisons, min raw two-sided Wilcoxon p=0.171085; all Holm-Bonferroni adjusted p=1.0000. Positive unadjusted one-sided 95% bootstrap LBs vs qnhmmer (+0.000690), BLASTN (+0.001062), and query_only (+0.015265) must be interpreted strictly as unadjusted bootstrap intervals, not multi-arm superiority claims."
+  },
+  "retrieval60_primary_8arms": {
+    "ground_truth": "work_codex1/s47_retrieval60.json",
+    "n_primary_families": 60,
+    "n_positives_excl_self_minus_ambig": 13119,
+    "n_exploratory_omitted_families": 5,
+    "arms": [
+      {"arm": "mmseqs20_cpu_24c", "batch65_wall_s": 567.880, "avg_s_per_q": 8.737, "timing_regime": "solo_24c_batch65", "macro_recall_60": 0.360134, "tp_sum_60": 3030, "eval_urs_sum_60": 4951, "phys_rows_60": 8284, "r25_consistency_60": 0.9886, "unknown_frac_60": 0.220, "mean_dna_fastNf_60": 0.6520},
+      {"arm": "blastn_24c", "batch65_wall_s": 322.809, "avg_s_per_q": 4.966, "timing_regime": "solo_24c_batch65_converted_db", "macro_recall_60": 0.484734, "tp_sum_60": 4822, "eval_urs_sum_60": 7625, "phys_rows_60": 12273, "r25_consistency_60": 0.9841, "unknown_frac_60": 0.200, "mean_dna_fastNf_60": 0.9447},
+      {"arm": "qnhmmer_24c", "batch65_wall_s": null, "iso12_avg_s_per_q": 1001.208, "all65_sum_wall_s": 85894.956, "timing_regime": "iso12_solo_24c_plus_53_at_6x24c_excl_deferred_reproj", "macro_recall_60": 0.489978, "tp_sum_60": 4184, "eval_urs_sum_60": 8918, "phys_rows_60": 16280, "r25_consistency_60": 0.9738, "unknown_frac_60": 0.204, "mean_dna_fastNf_60": 4.8230},
+      {"arm": "riboseek_vanilla_1iter_gpu", "batch65_wall_s": 692.781, "avg_s_per_q": 10.658, "timing_regime": "h800_batch65_monolithic", "macro_recall_60": 0.607973, "tp_sum_60": 6593, "eval_urs_sum_60": 13180, "phys_rows_60": 24808, "r25_consistency_60": 0.9710, "unknown_frac_60": 0.212, "mean_dna_fastNf_60": 6.0779},
+      {"arm": "ultra_fast_default", "batch65_wall_s": 195.796, "avg_s_per_q": 3.012, "timing_regime": "h800_batch65_warm_gpuserver_k10k_client_k5k", "macro_recall_60": 0.607973, "tp_sum_60": 6593, "eval_urs_sum_60": 13153, "phys_rows_60": 22913, "r25_consistency_60": 0.9710, "unknown_frac_60": 0.212, "mean_dna_fastNf_60": 5.5031},
+      {"arm": "ultra_fast_loose", "batch65_wall_s": 285.464, "avg_s_per_q": 4.392, "timing_regime": "h800_batch65_warm_gpuserver_k10k_e10", "macro_recall_60": 0.745891, "tp_sum_60": 8301, "eval_urs_sum_60": 30367, "phys_rows_60": 61881, "r25_consistency_60": 0.8997, "unknown_frac_60": 0.315, "mean_dna_fastNf_60": 9.7941},
+      {"arm": "ultra_fast_3iter", "batch65_wall_s": 1425.208, "avg_s_per_q": 21.926, "timing_regime": "h800_batch65_warm_gpuserver_3iter_exploratory", "macro_recall_60": 0.872332, "tp_sum_60": 10678, "eval_urs_sum_60": 40845, "phys_rows_60": 80149, "r25_consistency_60": 0.8957, "unknown_frac_60": 0.323, "mean_dna_fastNf_60": 12.0658},
+      {"arm": "riboseek_direct_3iter_gpu", "batch65_wall_s": 1895.811, "avg_s_per_q": 29.166, "timing_regime": "h800_batch65_monolithic_3iter", "macro_recall_60": 0.872586, "tp_sum_60": 10683, "eval_urs_sum_60": 40915, "phys_rows_60": 90619, "r25_consistency_60": 0.8954, "unknown_frac_60": 0.323, "mean_dna_fastNf_60": 15.2457}
+    ]
+  },
+  "heldout33_9arms_5seeds": {
+    "panel_manifest": "work_agy/exp_probes/p2_track2_bench/release_v1_audit/heldout_3d_v1/heldout33_v2_locked.json",
+    "n_targets": 33,
+    "n_folds_total": 1485,
+    "n_samples_total": 7425,
+    "stratification_note": "31 single-RNA entity, 23 monomeric assembly, 14 Rfam-annotated (includes synthetic/aptamer 9ebv_M RF01764 -> 13 natural∩Rfam), 19 unannotated, 11 synthetic/aptamer, 7 needing obs_mask; >150 nt has n=4.",
+    "arms": [
+      {"arm": "ultra_fast_loose", "msa_batch33_s": 43.722, "msa_avg_s_per_q": 1.325, "top1_tm": 0.373722, "top1_lddt30": 0.478264, "top1_rmsd": 12.743477, "best5_tm": 0.396712, "consumption_folds": {"distinct": 160, "self": 0, "zero": 5, "qonly": 0}},
+      {"arm": "ultra_auto_frozen", "msa_honest_cascade_est_s": 107.611, "msa_avg_s_per_q_est": 3.261, "top1_tm": 0.373191, "top1_lddt30": 0.477781, "top1_rmsd": 12.673422, "best5_tm": 0.396574, "consumption_folds": {"distinct": 160, "self": 0, "zero": 5, "qonly": 0}, "routing_note": "All 33 A3Ms byte-identical to ultra_fast_loose (32 selected loose, 8its_A query-only in both); 0.373191 vs 0.373722 reflects Protenix-v2 bf16 rerun jitter (mean |dTM|=0.006408 across 165 identical-input fold pairs)."},
+      {"arm": "riboseek_direct_3iter_gpu", "msa_batch33_s": 517.263, "msa_avg_s_per_q": 15.675, "top1_tm": 0.369087, "top1_lddt30": 0.486094, "top1_rmsd": 11.950410, "best5_tm": 0.393664, "consumption_folds": {"distinct": 105, "self": 20, "zero": 40, "qonly": 0}},
+      {"arm": "riboseek_vanilla_1iter_gpu", "msa_batch33_s": 115.112, "msa_avg_s_per_q": 3.488, "top1_tm": 0.365731, "top1_lddt30": 0.480428, "top1_rmsd": 11.964810, "best5_tm": 0.389903, "consumption_folds": {"distinct": 105, "self": 20, "zero": 40, "qonly": 0}},
+      {"arm": "ultra_fast_default", "msa_batch33_s": 63.889, "msa_avg_s_per_q": 1.936, "top1_tm": 0.364728, "top1_lddt30": 0.480645, "top1_rmsd": 11.944931, "best5_tm": 0.390661, "consumption_folds": {"distinct": 105, "self": 20, "zero": 40, "qonly": 0}},
+      {"arm": "blastn_24c", "msa_batch33_s": 129.720, "msa_avg_s_per_q": 3.931, "top1_tm": 0.351492, "top1_lddt30": 0.470961, "top1_rmsd": 12.822101, "best5_tm": 0.377211, "consumption_folds": {"distinct": 105, "self": 20, "zero": 40, "qonly": 0}},
+      {"arm": "qnhmmer_24c", "msa_iso6_avg_s_per_q": 415.241, "msa_all33_sum_wall_s": 31124.333, "top1_tm": 0.350723, "top1_lddt30": 0.471269, "top1_rmsd": 12.691820, "best5_tm": 0.378231, "consumption_folds": {"distinct": 95, "self": 20, "zero": 50, "qonly": 0}},
+      {"arm": "ultra_fast_cmalign", "msa_refine_total_s": 103.803, "top1_tm": 0.346936, "top1_lddt30": 0.464187, "top1_rmsd": 13.065445, "best5_tm": 0.378769, "consumption_folds": {"distinct": 80, "self": 0, "zero": 85, "qonly": 0}, "ablation_note": "Composite refinement (20 nt flank + 15-bit filter + dedup); lost all non-query hits on 9/25 targets (4 originally self-copy-only, 5 originally distinct homologs)."},
+      {"arm": "query_only", "msa_batch33_s": 0.0, "top1_tm": 0.322946, "top1_lddt30": 0.442138, "top1_rmsd": 14.218020, "best5_tm": 0.350753, "consumption_folds": {"distinct": 0, "self": 0, "zero": 0, "qonly": 165}}
+    ]
+  },
+  "archival_errata_preserved_from_s51": {
+    "s50_ledger_rounding_corrections": {
+      "delta_top1_tm": -0.004360,
+      "onesided_95_lb_tm": -0.012769,
+      "delta_top1_lddt30": -0.005449,
+      "onesided_95_lb_lddt30": -0.014730,
+      "delta_top1_rmsd": -0.005479,
+      "wilcoxon_p_tm": 0.672024
+    },
+    "qnhmmer_retrieval65_timing_json_stale_retained_rows": {
+      "n_stale_entries": 22,
+      "n_primary_stale": 20,
+      "stale_sum": 13394,
+      "actual_final_a3m_sum": 19514,
+      "note": "Original arm_timing.json preserved verbatim; primary Retrieval-60 metrics were computed directly from final repaired .a3m/.afa files and independently verified exact."
+    },
+    "qnhmmer_retrieval65_single_endpoint_shift": {
+      "query": "RF01390__URS0000C0C21D",
+      "accession": "XR_004469813.1",
+      "full_tbl_coords": [12703, 12496],
+      "reprojected_coords": [12703, 12497],
+      "affects_r25_base_urs": false,
+      "heldout33_endpoint_shifts": 0
+    },
+    "leave_one_out_8k7w_A_sensitivity": {
+      "loose_minus_default_all33": 0.008994,
+      "loose_minus_default_excl_8k7w": -0.006297,
+      "loose_minus_direct3_excl_8k7w": -0.010886,
+      "auto_minus_default_excl_8k7w": -0.006156,
+      "note": "Formal results retain all 33 targets; 8k7w_A two loose hits have E=0.1748 and E=9.992 (high-identity candidates, not independently proven biological homologs)."
+    }
+  }
+}
