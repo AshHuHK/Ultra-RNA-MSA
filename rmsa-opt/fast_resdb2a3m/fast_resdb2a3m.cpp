@@ -498,15 +498,20 @@ static bool parse_i32_strict(const std::string& tok, int& out) {
 
 static bool parse_double_strict(const std::string& tok, double& out) {
     if (tok.empty()) return false;
-    size_t idx = 0;
-    try {
-        double v = std::stod(tok, &idx);
-        if (idx != tok.size() || !std::isfinite(v)) return false;
-        out = v;
-        return true;
-    } catch (...) {
+    // Reject leading/trailing whitespace so tokens are strictly tight
+    if (std::isspace(static_cast<unsigned char>(tok.front())) ||
+        std::isspace(static_cast<unsigned char>(tok.back()))) {
         return false;
     }
+    errno = 0;
+    char* end = nullptr;
+    double v = std::strtod(tok.c_str(), &end);
+    if (end != tok.c_str() + tok.size() || !std::isfinite(v)) return false;
+    // Allow IEEE-754 subnormal / underflow-to-zero (e.g. 3.660E-315 or 1E-400 on long RNAs),
+    // while strictly rejecting overflow (ERANGE with |v| >= 1.0 or HUGE_VAL).
+    if (errno == ERANGE && std::fabs(v) >= 1.0) return false;
+    out = v;
+    return true;
 }
 
 static bool split_index_line_3u64(const std::string& line, uint64_t& a, uint64_t& b, uint64_t& c) {

@@ -752,6 +752,25 @@ class TestUltraRMSAUtils(unittest.TestCase):
                 leftover = [p.name for p in eout.iterdir() if p.is_file()]
                 self.assertEqual(leftover, [], f"Extra case {extra_case} left partial files: {leftover}")
 
+            # 7. Subnormal/underflow E-value (e.g. 3.660E-315 on 1404-nt RNA) MUST succeed, while overflow (1E400) MUST fail!
+            make_mmseqs_db(d / "q_h", ["qa", "qb"], 12)
+            rs_sub = [
+                "0\t1252\t1.000\t3.660E-315\t0\t3\t4\t0\t3\t4\t4M",
+                "1\t1500\t1.000\t1.000E-400\t0\t3\t4\t0\t3\t4\t4M",
+            ]
+            make_mmseqs_db(d / "res", rs_sub, 5)
+            p_sub = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(d / "out_subnormal"), "--mode", "dedup"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(p_sub.stdout)["total_retained_rows"], 2)
+            make_mmseqs_db(d / "res", ["0\t12\t1.000\t1.0E+400\t0\t3\t4\t0\t3\t4\t4M", rs[1]], 5)
+            p_ovf = subprocess.run(
+                [tools.fast_resdb2a3m_bin, "export", str(d / "q"), str(d / "t"), str(d / "res"), str(d / "out_ovf"), "--mode", "dedup"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_ovf.returncode, 0)
+
     def test_s48_protenix_entry_mask_contract_and_strict_plddt(self):
         import json, subprocess, sys
         import numpy as np
