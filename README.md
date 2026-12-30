@@ -13,6 +13,24 @@ Evaluated on `1× NVIDIA H800 80GB` + `24-core AVX-512 CPU` across controlled DE
 | **Shadow `fp7 → 2Di` GPU Prefilter (`libmarv sm_90`)** | Exact Infernal 1.1.3 runtime `rbv/xBv/T` upper-envelope on H800 (`23 CMs × 4 modes` + 3-model `[358,504,1533]` adversarial + `256.6 Mb` RNAcentral) | **`6.4–99.2 ms`** per `256.6 Mb` scan (`250×–464×` vs 1-core CPU SSV); archived as verified zero-miss shadow (`0.975×–1.098×` replay vs unmodified 24-core `qcmsearch`) | **`FN = 0`** across `1.43M` 2Mb checks, `246` adversarial checks (`max_score=4,777 > 2048`, truncated-CM negative control `rc=1`, per-chunk `int8 == no-int8`), and `387,967` 256.6 Mb positives; **100% byte-identical vs unmodified native `qcmsearch`** | [`benchmarks/shadow_fp7/`](benchmarks/shadow_fp7/) |
 | **Track C: `Infernal-GPU V4` (`cmcalibrate`)** | 4-mode GPU `cmcalibrate` (5-CM DEV panel, E2b `CMRenormalize` fix) | **`5.253×`** (`1,345.6 s → 256.2 s`) | `ECMLC` max `\|Δμ\| = 0.00155 bits`, `ECMGC = 0.00350 bits` | [`infernal-gpu-opt/`](infernal-gpu-opt/) |
 | **Track I: `Infernal-GPU V4` (`cmsearch`)** | GPU `cmsearch` (`20 CM × 2 Mb` DEV panel) | **`3.525×`** (`585.9 s → 166.2 s`) | `19/20` CMs exact; `RF00028` (`LCAE01000016.1/1-627`) pinned open 7-nt `seq_to` boundary drift (`459 → 452`, `Δscore = -0.0054 bits`) | [`infernal-gpu-opt/`](infernal-gpu-opt/), [`reports/data/rf00028_v4_boundary_pin.json`](reports/data/rf00028_v4_boundary_pin.json) |
+| **Phase 4 (`§86–§97`): Lossless 3-Iter Stack & Blind Validation (`W2` archived)** | Full-scale `AF3_c90` (`14.10M` seqs, `0`-overlap `gpuserver` + `fast_rmsa_io_v2` + `sharded_strand_balance.py` + `/tmp` L3); blind `60` unseen families + `12` unseen 3D RNAs (`270` `Protenix-v2` runs) | **Batch 65q**: `249.65 → 230.82 s` (**`0.9246×`** vs symmetric `S_opt`, **`1.421×`** vs non-server `D_native 327.95 s`); **L3**: `9/9` PASS (`10.30 → 9.65 s`); **Unseen 60q**: `115.19 → 111.85 s` (`0.9710×`); `--gpu-sw 1` abandoned (`7.3–7.5 s` slower) | **Double-`CONVERGED` (`§96–§97`)**: Unseen 60-family recall **`+3.383 pp`** (`87.16% → 90.55%`, 4/4 PASS, total `other_R25 -103`), **but** fixed-paired `R25C` `LB95 = -3.552 pp < -1.00 pp` **FAIL**; 12-target 3D pilot `ΔTop-1 TM = +0.00159` not passed → **native `Direct 3-iter` kept as production default** | [`rmsa-opt/fast_rmsa_io/`](rmsa-opt/fast_rmsa_io/), [`rmsa-opt/sharded_strand_balance.py`](rmsa-opt/sharded_strand_balance.py), [`reports/PHASE4_BEAT_RIBOSEEK3_FINAL_REPORT.md`](reports/PHASE4_BEAT_RIBOSEEK3_FINAL_REPORT.md) |
+
+---
+
+## Phase 4 (`§86–§97`, Double-`CONVERGED`): Lossless 3-Iter Engineering & Zero-Leakage Blind Confirmation
+
+Full report & interactive 3D dashboard: [`reports/PHASE4_BEAT_RIBOSEEK3_FINAL_REPORT.md`](reports/PHASE4_BEAT_RIBOSEEK3_FINAL_REPORT.md) | [`reports/data/phase4_s86_s97/exec95_panel.html`](reports/data/phase4_s86_s97/exec95_panel.html)
+
+- **Verified Lossless Engineering Core (Symmetrically Validated, Ready to Reuse)**:
+  - `0`-overlap soft-split `AF3_c90` reuse + resident `gpuserver K5000`, C++17 [`fast_rmsa_io_v2.cpp`](rmsa-opt/fast_rmsa_io/fast_rmsa_io_v2.cpp) (`-O3 -std=c++17 -Wall -pthread`), parity-preserving OMP load balancer [`sharded_strand_balance.py`](rmsa-opt/sharded_strand_balance.py) (100% bit-exact, `7.3–7.5 s` faster than `--gpu-sw 1` while saving `11.35 GiB` VRAM), and local `/tmp` request-private L3 workspace (with persistent 3-format writeback + `fsync` + cleanup timed inside the clock).
+- **Speed Gates — All 3 Regimes Passed**:
+  - Dev 65q warm batch (`exec89`): `S_opt 249.649 s → W2 230.817 s` (`-18.832 s`, `0.9246×`, `1.421×` vs non-server `D_native 327.951 s`, `780/780` files bit-exact).
+  - Interactive L3 (`exec91`, 48 pre-registered requests): `9/9` gates PASS (`10.303 → 9.651 s`, `p95` ratio `1.0191`, `rescore +0.485 s`, `max 1.2272`, `144/144` exact).
+  - Unseen 60-family warm batch (`exec93`): `115.185 → 111.849 s` (`-3.336 s`, `0.9710×`, AB & BA both win).
+- **Zero-Leakage Blind Confirmation & Production Decision**:
+  - On `confirm_ret` (`60` unseen clan-disjoint Rfam 15.1 families, `0` RC hits vs `23,083` excluded seqs), `W2` achieved **`+3.3834 pp`** macro recall (`87.163% → 90.547%`, `LB95 +1.641 pp`, `LOO +2.266 pp`, worst `-1.115 pp`, `+220/-6 TP`, total `other_R25 -103`), **but failed the fixed-paired macro precision safety gate (`R25C n=59`: `-2.068 pp`, `LB95 -3.552 pp < -1.00 pp`)** due to off-family hits concentrated in `4` short (`83–96 nt`) miRNA/snoRNA families and the `1e-3 < E <= 0.05` weak tail (`79.5%` of new `other_R25`).
+  - On `panel_3d` (`9 dev_f + 3 confirm_3d = 12` unseen post-2021 RNAs, `270` `Protenix-v2` folds / `1,350` `float64` structures), `W2` vs `S_opt` Run-1 `ΔTop-1 TM = +0.00159` (only `2/12` changed MSAs: `P3D_DF03` +1 strict hit improved both runs `+0.055 / +0.024`, `P3D_DF05` +1 strict +11 weak hits degraded both runs `-0.029 / -0.013`; `50/50` identical-MSA pairs had `100%` identical feature hashes with `mean |ΔTM| = 0.0108`; balanced `DEV-F` `primary_paired_sd = 0.01879`).
+  - **Ruling**: Per strict pre-registered governance, **native `Direct 3-iter` remains the production default** and `W2` is archived without post-unblinding retuning. Future work (`W2.1`) should test a controlled ablation of strict-only (`E <= 1e-3`) vs weak-tail `profile_2` on fresh unseen panels.
 
 ---
 
@@ -88,7 +106,10 @@ ultra-rmsa run query.fa --mode auto --nf-threshold 16 \
 ultra-rmsa run query.fa --mode strict --cpu 24 \
   --db0 Rfam.cm --db1 rnacentral.fa --db2 nt.fa --db0to1 rfam_ann.tsv.gz
 
-# 5. Run unit & E2 cache adversarial tests
+# 5. Build lossless Phase 4 C++17 I/O & export utilities
+make -C rmsa-opt/fast_rmsa_io
+
+# 6. Run full offline unit & custodian firewall test suite (20/20 PASS)
 python3 -m unittest discover -s tests -v
 python3 rmsa-opt/tests/test_e2_cmcalib_cache.py
 ```
@@ -101,7 +122,7 @@ python3 rmsa-opt/tests/test_e2_cmcalib_cache.py
 Ultra-RNA-MSA/
 ├── README.md
 ├── pyproject.toml
-├── ultra_rmsa/                                # Unified Python orchestrator (replaces rMSA.pl)
+├── ultra_rmsa/                                # Unified Python orchestrator (native Direct 3-iter default unchanged)
 │   ├── cli.py                                 # `ultra-rmsa` CLI (run / build-db / ss / nf)
 │   ├── config.py                              # Typed configs + binary auto-discovery
 │   ├── strict_engine.py                       # 0-bit equivalent Python replacement of rMSA.pl opt7
@@ -110,18 +131,25 @@ Ultra-RNA-MSA/
 │   ├── db_builder.py                          # Length-guarded (<=10kb) Linclust-90 + GPU DB + SSI builder
 │   ├── ss_prior.py                            # RNAfold MFE & RibonanzaNet2 SHAPE-guided folding
 │   └── utils.py                               # FASTA/A3M/AFA utils, fastNf wrapper, StageTracer
-├── tests/test_ultra_rmsa.py                   # Unit tests (17/17 PASS; strict/auto/exporter/Protenix entry contracts)
-├── rmsa-opt/                                  # Track A C/C++ kernels, Infernal AVX-512 + E2, & fast_resdb2a3m O(1) exporter
+├── tests/
+│   ├── test_ultra_rmsa.py                     # Core unit tests (17/17 PASS)
+│   └── test_phase4_components.py              # Phase 4 sharding, custodian firewall & DEV-F tests (3/3 PASS)
+├── rmsa-opt/                                  # Track A C/C++ kernels, Infernal AVX-512 + E2, exporters & sharding
+│   ├── fast_resdb2a3m/                        # O(1) binidx three-format exporter (v3)
+│   ├── fast_rmsa_io/                          # Phase 4 C++17 fast_rmsa_io_v2 & append_w2 + Makefile
+│   └── sharded_strand_balance.py              # Bit-exact parity-preserving OMP load balancer (beats --gpu-sw 1)
 ├── infernal-gpu-opt/                          # Track C & I CUDA kernels + E2b CMRenormalize fix
 ├── benchmarks/
 │   ├── p01/                                   # Deterministic runner, comparator, panel manifests
 │   ├── patches/riboseek_b33c5c3_h800.patch    # 4 upstream bug fixes for Riboseek b33c5c3 on H800 sm_90
 │   ├── shadow_fp7/                            # Zero-miss (FN=0) fp7->2Di libmarv H800 shadow prefilter + proof
-│   └── nextgen/                               # Cluster90 hybrid, 2x2 b33c5c3 ablation & Protenix-v2 3D scripts
+│   ├── nextgen/                               # Cluster90 hybrid, 2x2 b33c5c3 ablation & Protenix-v2 3D scripts
+│   └── phase4_beat_riboseek3/                 # Zero-leakage blind panel builders, scorers, DEV-F harness & archived W2
 └── reports/
+    ├── PHASE4_BEAT_RIBOSEEK3_FINAL_REPORT.md  # Double-CONVERGED (§86–§97) Phase 4 final adjudication report
     ├── PHASE2_TRACK2_FAIR_BENCHMARK_REPORT.md # Audit-verified (§51) Retrieval-60 & Held-Out-33 benchmark report
     ├── TECHNICAL_REPORT.md                    # Full consolidated technical report (ZH)
     ├── H800_Infernal_rMSA_5x_Plan.md          # Original optimization blueprint
     ├── TASK_LOG_dev_audit.md                  # Peer-reviewed engineering audit log (§1–§32)
-    └── data/                                  # All verified raw JSON benchmark results & SHA-256 manifests
+    └── data/                                  # Verified raw JSON/TSV/HTML benchmark evidence & SHA-256 manifests
 ```

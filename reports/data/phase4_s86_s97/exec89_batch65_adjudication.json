@@ -1,0 +1,70 @@
+{
+ "validator": {
+  "bench65_contract_ok": true,
+  "arms": [
+   "S_opt",
+   "W2"
+  ],
+  "l2_pairs": 2,
+  "l2_mean_delta_s": -18.8318,
+  "l3_p95_ratio_vs_S_opt": {
+   "W2": 0.9743
+  }
+ },
+ "nonserver_reference_s": 327.951316639781,
+ "nonserver_vs_W2": 1.4208275279246625,
+ "rescore_extra_s": 1.11596265360713,
+ "rescore_max_ratio": 1.4407805818251345,
+ "rescore_mean_target": false,
+ "prior_rescore": {
+  "n": 5,
+  "keys": [
+   15,
+   16,
+   18,
+   22,
+   38
+  ],
+  "wins": 0,
+  "slowed_gt10pct": 5,
+  "mean_delta_s": 1.3388194799423219,
+  "mean_p2_s": 1.4756065122783184,
+  "mean_gpu2_delta_s": -0.10699176788330078,
+  "ratio_median": 1.1818743451348983,
+  "max_ratio": 1.2681991128782837
+ },
+ "gates": {
+  "primary_quality": true,
+  "gross_other_vs_legacy": true,
+  "parity": true,
+  "five_accessions": true,
+  "warm_speed": true,
+  "p95": true,
+  "max_ratio": true,
+  "client_plus_anon": true,
+  "cgroup": true,
+  "keeper": true,
+  "both_warm_pairs_win": true,
+  "gain_15s": true,
+  "ratio_limit": true,
+  "nonserver_speedup": true,
+  "rescore_mean_compressed": true,
+  "rescore_max_compressed": false,
+  "quality_equal_87": true,
+  "verified_shards": true
+ },
+ "development_pass": false,
+ "all_numeric_targets": false,
+ "targets": {
+  "time_saved": true,
+  "ratio": true,
+  "other": true,
+  "min_recall": true
+ },
+ "gain_s": 18.83181033283472,
+ "ratio": 0.9245668291845038,
+ "p95_ratio": 0.9742773117373285,
+ "max_ratio": 1.4407805818251345,
+ "blind_evaluation": null,
+ "folding": null
+}

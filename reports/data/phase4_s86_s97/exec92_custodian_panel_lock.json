@@ -1,0 +1,608 @@
+{
+  "lock": {
+    "exclusion_set_complete": true,
+    "transitive_closure": true,
+    "sequence_rc_fragment_screen": true,
+    "families_and_clans_screen": true,
+    "template_off": true,
+    "frozen_before_outcomes": true,
+    "last_model_exposure": {
+      "protenix_v2": "2021-09-30",
+      "rmsa_dev65_and_old33_curation_excluded": "2024-12-31"
+    }
+  },
+  "validated_counts": {
+    "excluded": 1,
+    "confirm_ret": 60,
+    "dev_f": 9,
+    "confirm_3d": 3
+  },
+  "panel_checks_pass": true,
+  "devf_harness_pass": true,
+  "panel": [
+    {
+      "role": "excluded",
+      "id": "EXCL_DEV65_OLD33_DEV18_PRE2021",
+      "component": "COMP_EXCL_ALL",
+      "release": "2021-09-30",
+      "unseen": false,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET00",
+      "component": "COMP_CRET00",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET01",
+      "component": "COMP_CRET01",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET02",
+      "component": "COMP_CRET02",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET03",
+      "component": "COMP_CRET03",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET04",
+      "component": "COMP_CRET04",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET05",
+      "component": "COMP_CRET05",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET06",
+      "component": "COMP_CRET06",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET07",
+      "component": "COMP_CRET07",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET08",
+      "component": "COMP_CRET08",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET09",
+      "component": "COMP_CRET09",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET10",
+      "component": "COMP_CRET10",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET11",
+      "component": "COMP_CRET11",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET12",
+      "component": "COMP_CRET12",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET13",
+      "component": "COMP_CRET13",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET14",
+      "component": "COMP_CRET14",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET15",
+      "component": "COMP_CRET15",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET16",
+      "component": "COMP_CRET16",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET17",
+      "component": "COMP_CRET17",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET18",
+      "component": "COMP_CRET18",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET19",
+      "component": "COMP_CRET19",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET20",
+      "component": "COMP_CRET20",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET21",
+      "component": "COMP_CRET21",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET22",
+      "component": "COMP_CRET22",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET23",
+      "component": "COMP_CRET23",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET24",
+      "component": "COMP_CRET24",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET25",
+      "component": "COMP_CRET25",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET26",
+      "component": "COMP_CRET26",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET27",
+      "component": "COMP_CRET27",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET28",
+      "component": "COMP_CRET28",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET29",
+      "component": "COMP_CRET29",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET30",
+      "component": "COMP_CRET30",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET31",
+      "component": "COMP_CRET31",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET32",
+      "component": "COMP_CRET32",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET33",
+      "component": "COMP_CRET33",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET34",
+      "component": "COMP_CRET34",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET35",
+      "component": "COMP_CRET35",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET36",
+      "component": "COMP_CRET36",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET37",
+      "component": "COMP_CRET37",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET38",
+      "component": "COMP_CRET38",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET39",
+      "component": "COMP_CRET39",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET40",
+      "component": "COMP_CRET40",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET41",
+      "component": "COMP_CRET41",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET42",
+      "component": "COMP_CRET42",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET43",
+      "component": "COMP_CRET43",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET44",
+      "component": "COMP_CRET44",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET45",
+      "component": "COMP_CRET45",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET46",
+      "component": "COMP_CRET46",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET47",
+      "component": "COMP_CRET47",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET48",
+      "component": "COMP_CRET48",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET49",
+      "component": "COMP_CRET49",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET50",
+      "component": "COMP_CRET50",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET51",
+      "component": "COMP_CRET51",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET52",
+      "component": "COMP_CRET52",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET53",
+      "component": "COMP_CRET53",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET54",
+      "component": "COMP_CRET54",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET55",
+      "component": "COMP_CRET55",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET56",
+      "component": "COMP_CRET56",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET57",
+      "component": "COMP_CRET57",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET58",
+      "component": "COMP_CRET58",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "confirm_ret",
+      "id": "CRET59",
+      "component": "COMP_CRET59",
+      "release": "2025-02-01",
+      "unseen": true,
+      "experimental": false
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF00",
+      "component": "COMP_P3D_DF00",
+      "release": "2022-04-13",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF01",
+      "component": "COMP_P3D_DF01",
+      "release": "2022-06-29",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF02",
+      "component": "COMP_P3D_DF02",
+      "release": "2022-01-19",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF03",
+      "component": "COMP_P3D_DF03",
+      "release": "2023-01-18",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF04",
+      "component": "COMP_P3D_DF04",
+      "release": "2022-07-06",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF05",
+      "component": "COMP_P3D_DF05",
+      "release": "2022-10-26",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF06",
+      "component": "COMP_P3D_DF06",
+      "release": "2023-08-16",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF07",
+      "component": "COMP_P3D_DF07",
+      "release": "2024-01-10",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "dev_f",
+      "id": "P3D_DF08",
+      "component": "COMP_P3D_DF08",
+      "release": "2022-10-05",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "confirm_3d",
+      "id": "P3D_C00",
+      "component": "COMP_P3D_C00",
+      "release": "2025-03-19",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "confirm_3d",
+      "id": "P3D_C01",
+      "component": "COMP_P3D_C01",
+      "release": "2026-09-16",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "role": "confirm_3d",
+      "id": "P3D_C02",
+      "component": "COMP_P3D_C02",
+      "release": "2026-02-18",
+      "unseen": true,
+      "experimental": true
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "agy_decomposition": {
+    "first_rep_direct_sd": 0.023997654210944522,
+    "n_groups": 9,
+    "primary_paired_sd": 0.018791135246111264,
+    "severe_tail_cp95_upper": 0.2831288355631135,
+    "severe_tail_lt_m010_count": 0,
+    "v_g_group_raw": 0.00019279685020800268,
+    "v_plan_5seed_1rep": 0.00035310676383764505,
+    "v_r_repeat": 0.0006066456005771815,
+    "v_s_seed_raw": 0.00019490396757103047
+  },
+  "both_agree": true,
+  "codex_pilot": {
+    "direct_sd": 0.023997654210944522,
+    "group_var_raw": 0.00019279685020800268,
+    "n": 9,
+    "paired_repeat_var": 0.0006066456005771815,
+    "primary_paired_sd": 0.018791135246111264,
+    "same_rerun_sd": {
+      "X": 0.019395516376423703,
+      "Y": 0.016485670614227024
+    },
+    "seed_var_raw": 0.00019490396757103047
+  },
+  "mapping": {
+    "X": "W2",
+    "Y": "S_opt"
+  },
+  "raw_variance_5seed_1rep": 0.0003531067638376451
+}

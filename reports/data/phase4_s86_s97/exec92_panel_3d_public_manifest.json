@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "n_total": 12,
+  "n_dev_f": 9,
+  "n_confirm_3d": 3,
+  "exploratory_pilot_power_disclosure": "Global post-cutoff PDB strict-unseen standalone RNA pool yields n_dev_f=9, n_confirm_3d=3 (< 59/76 required by DEV_F.md for 5% Clopper-Pearson tail / 80% TM power). Therefore 3D folding is explicitly pre-registered as a ZERO-LEAKAGE EXPLORATORY/PILOT post-cutoff evaluation, not a fully powered confirmatory 3D trial.",
+  "queries_fasta_sha256": "ddd0c8d3fa223aaa0e06d0670b7a5d09886760156fd0d28db37974f9e865432c",
+  "sealed_3d_sha256": "8525dd70089dc49c4ea2550f49c1b8512d5a206c20e6dccec85cf9c3d8e7e46a",
+  "queries": [
+    {
+      "query_id": "P3D_DF00",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF00",
+      "length": 43,
+      "category": "protein_free_monomer",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF01",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF01",
+      "length": 43,
+      "category": "protein_free_monomer",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF02",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF02",
+      "length": 58,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF03",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF03",
+      "length": 61,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF04",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF04",
+      "length": 67,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF05",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF05",
+      "length": 69,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF06",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF06",
+      "length": 88,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF07",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF07",
+      "length": 90,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_DF08",
+      "role": "dev_f",
+      "component": "COMP_P3D_DF08",
+      "length": 544,
+      "category": "protein_free_monomer",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_C00",
+      "role": "confirm_3d",
+      "component": "COMP_P3D_C00",
+      "length": 41,
+      "category": "protein_free_monomer",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_C01",
+      "role": "confirm_3d",
+      "component": "COMP_P3D_C01",
+      "length": 42,
+      "category": "protein_free_monomer",
+      "unseen": true,
+      "experimental": true
+    },
+    {
+      "query_id": "P3D_C02",
+      "role": "confirm_3d",
+      "component": "COMP_P3D_C02",
+      "length": 114,
+      "category": "crystal_chaperone_fab_u1a",
+      "unseen": true,
+      "experimental": true
+    }
+  ]
+}

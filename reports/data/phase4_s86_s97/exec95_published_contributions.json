@@ -1,0 +1,99 @@
+{
+  "scope": "Decomposition of already published aggregates only, no rescoring. Contributions retain original /59 weights.",
+  "main": {
+    "cap": 300,
+    "paired_n": 59,
+    "decline_count": 14,
+    "net_other": -103,
+    "n_additions": 14,
+    "n_removals": 2,
+    "additions": {
+      "CRET05": 3,
+      "CRET08": 1,
+      "CRET16": 6,
+      "CRET17": 27,
+      "CRET20": 27,
+      "CRET21": 4,
+      "CRET22": 25,
+      "CRET24": 1,
+      "CRET26": 1,
+      "CRET30": 21,
+      "CRET32": 2,
+      "CRET34": 1,
+      "CRET38": 2,
+      "CRET46": 1
+    },
+    "removals": {
+      "CRET51": 224,
+      "CRET59": 1
+    },
+    "paired_delta_pp": -2.0682749688092894,
+    "CRET51_contribution_pp": 0.005524905620923139,
+    "four_families": [
+      "CRET17",
+      "CRET20",
+      "CRET22",
+      "CRET30"
+    ],
+    "four_new": 100,
+    "four_contribution_pp": -1.5477003387175068,
+    "all_other_contribution_pp": -0.5205746300917826,
+    "declared_gates": {
+      "rec_point_ge_2pp": true,
+      "rec_lb95_gt_0": true,
+      "rec_loo_min_gt_0": true,
+      "worst_family_ge_m5pp": true,
+      "r25c_delta_lb95_ge_m1pp": false
+    },
+    "score_file": "6ac8d3164e87924792ab29acc93cefb0dc30b3abedc032183ec1cd75e8ce5bfd",
+    "per_family_file": "3280058f0e936fb8b69399d6038f1d96e6b1a58024dbca869fd6775a5f8ab7c1"
+  },
+  "sensitivity": {
+    "cap": 100,
+    "paired_n": 59,
+    "decline_count": 14,
+    "net_other": -117,
+    "n_additions": 14,
+    "n_removals": 2,
+    "additions": {
+      "CRET05": 3,
+      "CRET08": 1,
+      "CRET16": 6,
+      "CRET17": 27,
+      "CRET20": 27,
+      "CRET21": 4,
+      "CRET22": 11,
+      "CRET24": 1,
+      "CRET26": 1,
+      "CRET30": 21,
+      "CRET32": 2,
+      "CRET34": 1,
+      "CRET38": 2,
+      "CRET46": 1
+    },
+    "removals": {
+      "CRET51": 224,
+      "CRET59": 1
+    },
+    "paired_delta_pp": -1.977818575186922,
+    "CRET51_contribution_pp": 0.005524905620923139,
+    "four_families": [
+      "CRET17",
+      "CRET20",
+      "CRET22",
+      "CRET30"
+    ],
+    "four_new": 86,
+    "four_contribution_pp": -1.4572439450951395,
+    "all_other_contribution_pp": -0.5205746300917824,
+    "declared_gates": {
+      "rec_point_ge_2pp": true,
+      "rec_lb95_gt_0": true,
+      "rec_loo_min_gt_0": true,
+      "worst_family_ge_m5pp": true,
+      "r25c_delta_lb95_ge_m1pp": false
+    },
+    "score_file": "d572d5f21e8bee5e1b9aae25acdb6ac6be4215b9a61ba01d46b9549017af53be",
+    "per_family_file": "9f7a4bfb4fe6778412adcbe4ee6e6581035aa1c4095be6c7043d4286c6fa4f7c"
+  }
+}

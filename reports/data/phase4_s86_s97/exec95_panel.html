@@ -1,0 +1,737 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>rMSA · 12 条 RNA 折叠配对复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#f3f5f6;color:#162945;font:16px/1.55 system-ui,sans-serif;padding:2rem 1rem;max-width:1060px}
+h1{font-size:clamp(1.35rem,4vw,2.15rem);margin:0}header{color:#346079;letter-spacing:.1em;font-size:.84rem;font-weight:650}
+h2{margin:.1em 0;font-size:1.25rem}h2 span{font-weight:500;color:#375573}p{margin:.6rem 0 1.2rem}p,footer{color:#486178;font-size:.93rem}
+input{position:absolute;opacity:0;width:1px;height:1px}label{display:inline-block;background:#e2e9ed;font-weight:550;padding:8px 14px;border-radius:7px;font-size:.9rem;margin:0 6px 7px 0;cursor:pointer}
+input:focus-visible+label{outline:3px solid #d7a81c}input:checked+label{background:#153955;color:#fff}
+section{display:none;border-radius:14px;background:white;padding:1.3rem 1.45rem;margin:.55rem 0 1rem;box-shadow:0 2px 16px #233c5710}
+#v0:checked~#d0,#v1:checked~#d1,#v2:checked~#d2,#v3:checked~#d3{display:block}
+.scroll{overflow:auto}.fig{min-width:570px}.row{display:grid;grid-template-columns:58px 70px 1fr 78px;gap:15px;align-items:center;font-variant-numeric:tabular-nums;font-size:14px;padding:2px 8px;list-style:none}
+.scale{color:#52647d;font-size:13px;min-height:34px}.scale b:last-child,strong{text-align:right}
+summary::-webkit-details-marker{display:none}summary{cursor:pointer;border-top:1px solid #e7edf0}summary:hover,details[open] summary{background:#f0f6fb}
+.changed{background:#fff7e3}.changed small{color:#935317}.row small{font-size:13px}
+.ruler,.axis{position:relative;height:40px}.ruler span{position:absolute;transform:translateX(-50%);top:12px}
+.axis{background:linear-gradient(90deg,transparent calc(50% - .5px),#708093 calc(50% - .5px),#708093 calc(50% + .5px),transparent calc(50% + .5px)),repeating-linear-gradient(90deg,#dfe7ed 0px,#dfe7ed 1px,transparent 1px,transparent 25%)}
+.axis i{position:absolute;top:50%;background:#aac0ce;height:1px;display:inline-block}.axis i.dot{height:6px;width:6px;border-radius:50%;background:#496685a8;transform:translate(-50%,-50%)}
+.axis i.mark{height:12px;width:12px;transform:translate(-50%,-50%) rotate(45deg);background:currentColor;border:1px solid white}
+.pos{color:#007064}.neg{color:#b3413d}table{border-collapse:collapse;min-width:510px;width:90%;font-variant-numeric:tabular-nums;font-size:.85rem;margin:.6rem auto 1rem}
+th,td{padding:3px 6px;text-align:right;border-bottom:1px solid #e1e9ee}footer{margin-top:1rem;line-height:1.8}
+@media(max-width:650px){body{padding:1rem .6rem}section{padding:1.1rem .7rem}.row{gap:10px}}
+</style></head><body><header>rMSA　/　§95　·　H800　·　Protenix-v2</header>
+<h1>12 条 RNA 的折叠结果有多大变化？</h1>
+<p>只有高亮的 DF03、DF05 两条改变了 MSA。其余十条的两种检索方案输入相同，分差反映复跑波动。点击目标可查看 5 个配对种子。灰点代表各个种子，菱形为均值，横线连接最小值与最大值。</p>
+<input type="radio" name="view" id="v0" checked><label for="v0">首轮 W2 − S_opt</label><input type="radio" name="view" id="v1"><label for="v1">复跑 W2 − S_opt</label><input type="radio" name="view" id="v2"><label for="v2">S_opt − 无 MSA</label><input type="radio" name="view" id="v3"><label for="v3">W2 − 无 MSA</label><section id="d0"><h2>W2 − S_opt　<span>平均 +0.00159</span></h2>
+<p>首轮全部 12 条，复跑仅 9 条 DEV-F。当前显示 12 条。横轴为 Top-1 TM 差，向右表示 W2 得分更高。</p>
+<div class="scroll"><div class="fig"><div class="row scale"><b>目标</b><b>输入</b><div class="ruler">
+<span style="left:0%">-0.20</span>
+<span style="left:25%">-0.10</span>
+<span style="left:50%">0</span>
+<span style="left:75%">+0.10</span>
+<span style="left:100%">+0.20</span>
+</div><b>平均差</b></div>
+<details class=""><summary class="row"><b>DF00</b><small>相同</small><span class="axis">
+<i style="left:47.671100%;width:2.340945%"></i>
+<i class="dot" title="种子 42　+0.00005" style="left:50.012045%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00015" style="left:49.961600%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00039" style="left:49.902002%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00132" style="left:49.669105%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00932" style="left:47.671100%;top:78%"></i>
+<i class="mark neg" style="left:49.443170%"></i></span><strong class="neg">-0.00223</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.372473</td><td>0.372521</td><td>+0.000048</td><td>2 → 2</td><td>13 → 13</td></tr>
+<tr><td>101</td><td>0.356315</td><td>0.356162</td><td>-0.000154</td><td>4 → 4</td><td>13 → 13</td></tr>
+<tr><td>202</td><td>0.340815</td><td>0.340423</td><td>-0.000392</td><td>4 → 4</td><td>13 → 13</td></tr>
+<tr><td>303</td><td>0.342045</td><td>0.340721</td><td>-0.001324</td><td>2 → 2</td><td>13 → 13</td></tr>
+<tr><td>404</td><td>0.361113</td><td>0.351798</td><td>-0.009316</td><td>3 → 0</td><td>13 → 13</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF01</b><small>相同</small><span class="axis">
+<i style="left:49.745703%;width:4.038794%"></i>
+<i class="dot" title="种子 42　-0.00053" style="left:49.868288%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00198" style="left:50.494638%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00195" style="left:50.488341%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00102" style="left:49.745703%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01514" style="left:53.784497%;top:78%"></i>
+<i class="mark pos" style="left:50.876293%"></i></span><strong class="pos">+0.00351</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.352110</td><td>0.351583</td><td>-0.000527</td><td>0 → 0</td><td>17 → 17</td></tr>
+<tr><td>101</td><td>0.342670</td><td>0.344648</td><td>+0.001979</td><td>0 → 0</td><td>17 → 17</td></tr>
+<tr><td>202</td><td>0.365354</td><td>0.367307</td><td>+0.001953</td><td>0 → 0</td><td>17 → 17</td></tr>
+<tr><td>303</td><td>0.400525</td><td>0.399508</td><td>-0.001017</td><td>1 → 1</td><td>17 → 17</td></tr>
+<tr><td>404</td><td>0.347819</td><td>0.362957</td><td>+0.015138</td><td>4 → 2</td><td>17 → 17</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF02</b><small>相同</small><span class="axis">
+<i style="left:30.041794%;width:21.181918%"></i>
+<i class="dot" title="种子 42　+0.00087" style="left:50.218284%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00489" style="left:51.223712%;top:36%"></i>
+<i class="dot" title="种子 202　-0.07983" style="left:30.041794%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00081" style="left:49.798208%;top:64%"></i>
+<i class="dot" title="种子 404　-0.02263" style="left:44.342197%;top:78%"></i>
+<i class="mark neg" style="left:45.124839%"></i></span><strong class="neg">-0.01950</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.406612</td><td>0.407485</td><td>+0.000873</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>101</td><td>0.375373</td><td>0.380268</td><td>+0.004895</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>202</td><td>0.421977</td><td>0.342145</td><td>-0.079833</td><td>1 → 2</td><td>2 → 2</td></tr>
+<tr><td>303</td><td>0.372747</td><td>0.371940</td><td>-0.000807</td><td>1 → 1</td><td>2 → 2</td></tr>
+<tr><td>404</td><td>0.412004</td><td>0.389373</td><td>-0.022631</td><td>3 → 3</td><td>2 → 2</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF03</b><small>有变化</small><span class="axis">
+<i style="left:58.467930%;width:14.178349%"></i>
+<i class="dot" title="种子 42　+0.07010" style="left:67.524010%;top:22%"></i>
+<i class="dot" title="种子 101　+0.09059" style="left:72.646279%;top:36%"></i>
+<i class="dot" title="种子 202　+0.03387" style="left:58.467930%;top:50%"></i>
+<i class="dot" title="种子 303　+0.04487" style="left:61.218102%;top:64%"></i>
+<i class="dot" title="种子 404　+0.03396" style="left:58.488943%;top:78%"></i>
+<i class="mark pos" style="left:63.669053%"></i></span><strong class="pos">+0.05468</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.247556</td><td>0.317652</td><td>+0.070096</td><td>1 → 1</td><td>3 → 4</td></tr>
+<tr><td>101</td><td>0.228954</td><td>0.319539</td><td>+0.090585</td><td>0 → 1</td><td>3 → 4</td></tr>
+<tr><td>202</td><td>0.247763</td><td>0.281635</td><td>+0.033872</td><td>0 → 1</td><td>3 → 4</td></tr>
+<tr><td>303</td><td>0.244496</td><td>0.289369</td><td>+0.044872</td><td>3 → 0</td><td>3 → 4</td></tr>
+<tr><td>404</td><td>0.264945</td><td>0.298901</td><td>+0.033956</td><td>0 → 2</td><td>3 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF04</b><small>相同</small><span class="axis">
+<i style="left:39.468393%;width:10.887739%"></i>
+<i class="dot" title="种子 42　-0.04213" style="left:39.468393%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00142" style="left:50.356132%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00080" style="left:49.799726%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00025" style="left:50.063207%;top:64%"></i>
+<i class="dot" title="种子 404　+0.00068" style="left:50.169333%;top:78%"></i>
+<i class="mark neg" style="left:47.971358%"></i></span><strong class="neg">-0.00811</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.416604</td><td>0.374478</td><td>-0.042126</td><td>0 → 2</td><td>3 → 3</td></tr>
+<tr><td>101</td><td>0.390296</td><td>0.391721</td><td>+0.001425</td><td>2 → 2</td><td>3 → 3</td></tr>
+<tr><td>202</td><td>0.429911</td><td>0.429110</td><td>-0.000801</td><td>1 → 1</td><td>3 → 3</td></tr>
+<tr><td>303</td><td>0.416792</td><td>0.417044</td><td>+0.000253</td><td>4 → 4</td><td>3 → 3</td></tr>
+<tr><td>404</td><td>0.427020</td><td>0.427698</td><td>+0.000677</td><td>4 → 4</td><td>3 → 3</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF05</b><small>有变化</small><span class="axis">
+<i style="left:23.515604%;width:39.480432%"></i>
+<i class="dot" title="种子 42　-0.02502" style="left:43.744596%;top:22%"></i>
+<i class="dot" title="种子 101　+0.05198" style="left:62.996035%;top:36%"></i>
+<i class="dot" title="种子 202　-0.10594" style="left:23.515604%;top:50%"></i>
+<i class="dot" title="种子 303　-0.08532" style="left:28.670761%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01994" style="left:54.984853%;top:78%"></i>
+<i class="mark neg" style="left:42.782370%"></i></span><strong class="neg">-0.02887</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.513050</td><td>0.488028</td><td>-0.025022</td><td>0 → 4</td><td>519 → 528</td></tr>
+<tr><td>101</td><td>0.519120</td><td>0.571104</td><td>+0.051984</td><td>4 → 1</td><td>519 → 528</td></tr>
+<tr><td>202</td><td>0.461435</td><td>0.355498</td><td>-0.105938</td><td>2 → 0</td><td>519 → 528</td></tr>
+<tr><td>303</td><td>0.573553</td><td>0.488236</td><td>-0.085317</td><td>1 → 0</td><td>519 → 528</td></tr>
+<tr><td>404</td><td>0.461401</td><td>0.481341</td><td>+0.019939</td><td>4 → 4</td><td>519 → 528</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF06</b><small>相同</small><span class="axis">
+<i style="left:46.548547%;width:3.689091%"></i>
+<i class="dot" title="种子 42　-0.00450" style="left:48.874117%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00471" style="left:48.822225%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00059" style="left:50.148250%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00095" style="left:50.237638%;top:64%"></i>
+<i class="dot" title="种子 404　-0.01381" style="left:46.548547%;top:78%"></i>
+<i class="mark neg" style="left:48.926156%"></i></span><strong class="neg">-0.00430</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.400828</td><td>0.396325</td><td>-0.004504</td><td>4 → 4</td><td>6 → 6</td></tr>
+<tr><td>101</td><td>0.366458</td><td>0.361747</td><td>-0.004711</td><td>0 → 0</td><td>6 → 6</td></tr>
+<tr><td>202</td><td>0.369387</td><td>0.369980</td><td>+0.000593</td><td>4 → 4</td><td>6 → 6</td></tr>
+<tr><td>303</td><td>0.401173</td><td>0.402123</td><td>+0.000951</td><td>4 → 4</td><td>6 → 6</td></tr>
+<tr><td>404</td><td>0.363343</td><td>0.349537</td><td>-0.013806</td><td>1 → 3</td><td>6 → 6</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF07</b><small>相同</small><span class="axis">
+<i style="left:40.376688%;width:14.135892%"></i>
+<i class="dot" title="种子 42　-0.00958" style="left:47.605888%;top:22%"></i>
+<i class="dot" title="种子 101　-0.03849" style="left:40.376688%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00139" style="left:49.651396%;top:50%"></i>
+<i class="dot" title="种子 303　+0.01805" style="left:54.512580%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00419" style="left:48.952585%;top:78%"></i>
+<i class="mark neg" style="left:48.219827%"></i></span><strong class="neg">-0.00712</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.457979</td><td>0.448402</td><td>-0.009576</td><td>4 → 4</td><td>4 → 4</td></tr>
+<tr><td>101</td><td>0.499735</td><td>0.461242</td><td>-0.038493</td><td>4 → 2</td><td>4 → 4</td></tr>
+<tr><td>202</td><td>0.517239</td><td>0.515845</td><td>-0.001394</td><td>4 → 4</td><td>4 → 4</td></tr>
+<tr><td>303</td><td>0.426510</td><td>0.444560</td><td>+0.018050</td><td>0 → 2</td><td>4 → 4</td></tr>
+<tr><td>404</td><td>0.496955</td><td>0.492765</td><td>-0.004190</td><td>2 → 2</td><td>4 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF08</b><small>相同</small><span class="axis">
+<i style="left:49.948095%;width:13.913033%"></i>
+<i class="dot" title="种子 42　-0.00021" style="left:49.948095%;top:22%"></i>
+<i class="dot" title="种子 101　+0.05544" style="left:63.861128%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00043" style="left:50.107009%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00304" style="left:50.760714%;top:64%"></i>
+<i class="dot" title="种子 404　+0.02087" style="left:55.218530%;top:78%"></i>
+<i class="mark pos" style="left:53.979095%"></i></span><strong class="pos">+0.01592</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.350495</td><td>0.350287</td><td>-0.000208</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>101</td><td>0.296487</td><td>0.351932</td><td>+0.055445</td><td>0 → 2</td><td>2 → 2</td></tr>
+<tr><td>202</td><td>0.375578</td><td>0.376006</td><td>+0.000428</td><td>1 → 1</td><td>2 → 2</td></tr>
+<tr><td>303</td><td>0.329201</td><td>0.332243</td><td>+0.003043</td><td>0 → 0</td><td>2 → 2</td></tr>
+<tr><td>404</td><td>0.279378</td><td>0.300252</td><td>+0.020874</td><td>4 → 1</td><td>2 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C00</b><small>相同</small><span class="axis">
+<i style="left:49.765054%;width:0.312054%"></i>
+<i class="dot" title="种子 42　+0.00031" style="left:50.077108%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00029" style="left:49.928094%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00027" style="left:50.067687%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00094" style="left:49.765054%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00041" style="left:49.896338%;top:78%"></i>
+<i class="mark neg" style="left:49.946856%"></i></span><strong class="neg">-0.00021</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.343970</td><td>0.344278</td><td>+0.000308</td><td>2 → 2</td><td>2 → 2</td></tr>
+<tr><td>101</td><td>0.331104</td><td>0.330816</td><td>-0.000288</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>202</td><td>0.325342</td><td>0.325612</td><td>+0.000271</td><td>2 → 2</td><td>2 → 2</td></tr>
+<tr><td>303</td><td>0.335068</td><td>0.334128</td><td>-0.000940</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>404</td><td>0.320249</td><td>0.319835</td><td>-0.000415</td><td>3 → 3</td><td>2 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C01</b><small>相同</small><span class="axis">
+<i style="left:40.009086%;width:18.974888%"></i>
+<i class="dot" title="种子 42　+0.03594" style="left:58.983973%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00832" style="left:47.920702%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00571" style="left:51.427861%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00016" style="left:49.959094%;top:64%"></i>
+<i class="dot" title="种子 404　-0.03996" style="left:40.009086%;top:78%"></i>
+<i class="mark neg" style="left:49.660143%"></i></span><strong class="neg">-0.00136</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.485292</td><td>0.521228</td><td>+0.035936</td><td>3 → 4</td><td>2 → 2</td></tr>
+<tr><td>101</td><td>0.515410</td><td>0.507093</td><td>-0.008317</td><td>3 → 1</td><td>2 → 2</td></tr>
+<tr><td>202</td><td>0.454377</td><td>0.460088</td><td>+0.005711</td><td>1 → 1</td><td>2 → 2</td></tr>
+<tr><td>303</td><td>0.529927</td><td>0.529763</td><td>-0.000164</td><td>1 → 1</td><td>2 → 2</td></tr>
+<tr><td>404</td><td>0.567942</td><td>0.527978</td><td>-0.039964</td><td>3 → 0</td><td>2 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C02</b><small>相同</small><span class="axis">
+<i style="left:49.911849%;width:19.491107%"></i>
+<i class="dot" title="种子 42　+0.07761" style="left:69.402956%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00390" style="left:50.973856%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00098" style="left:50.245983%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00035" style="left:49.911849%;top:64%"></i>
+<i class="dot" title="种子 404　+0.00109" style="left:50.273394%;top:78%"></i>
+<i class="mark pos" style="left:54.161608%"></i></span><strong class="pos">+0.01665</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.657319</td><td>0.734931</td><td>+0.077612</td><td>1 → 0</td><td>322 → 322</td></tr>
+<tr><td>101</td><td>0.611192</td><td>0.615088</td><td>+0.003895</td><td>3 → 3</td><td>322 → 322</td></tr>
+<tr><td>202</td><td>0.588700</td><td>0.589684</td><td>+0.000984</td><td>4 → 4</td><td>322 → 322</td></tr>
+<tr><td>303</td><td>0.583950</td><td>0.583598</td><td>-0.000353</td><td>1 → 1</td><td>322 → 322</td></tr>
+<tr><td>404</td><td>0.634576</td><td>0.635670</td><td>+0.001094</td><td>1 → 1</td><td>322 → 322</td></tr>
+</table></details>
+</div></div></section><section id="d1"><h2>W2 − S_opt　<span>平均 -0.00098</span></h2>
+<p>首轮全部 12 条，复跑仅 9 条 DEV-F。当前显示 9 条。横轴为 Top-1 TM 差，向右表示 W2 得分更高。</p>
+<div class="scroll"><div class="fig"><div class="row scale"><b>目标</b><b>输入</b><div class="ruler">
+<span style="left:0%">-0.20</span>
+<span style="left:25%">-0.10</span>
+<span style="left:50%">0</span>
+<span style="left:75%">+0.10</span>
+<span style="left:100%">+0.20</span>
+</div><b>平均差</b></div>
+<details class=""><summary class="row"><b>DF00</b><small>相同</small><span class="axis">
+<i style="left:45.543110%;width:4.756234%"></i>
+<i class="dot" title="种子 42　+0.00026" style="left:50.066241%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00014" style="left:49.964534%;top:36%"></i>
+<i class="dot" title="种子 202　-0.01783" style="left:45.543110%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00120" style="left:50.299344%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00050" style="left:49.874591%;top:78%"></i>
+<i class="mark neg" style="left:49.149564%"></i></span><strong class="neg">-0.00340</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.373221</td><td>0.373486</td><td>+0.000265</td><td>2 → 2</td><td>13 → 13</td></tr>
+<tr><td>101</td><td>0.355530</td><td>0.355389</td><td>-0.000142</td><td>4 → 4</td><td>13 → 13</td></tr>
+<tr><td>202</td><td>0.358749</td><td>0.340921</td><td>-0.017828</td><td>0 → 4</td><td>13 → 13</td></tr>
+<tr><td>303</td><td>0.340431</td><td>0.341629</td><td>+0.001197</td><td>2 → 2</td><td>13 → 13</td></tr>
+<tr><td>404</td><td>0.361376</td><td>0.360874</td><td>-0.000502</td><td>3 → 3</td><td>13 → 13</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF01</b><small>相同</small><span class="axis">
+<i style="left:49.854530%;width:0.779823%"></i>
+<i class="dot" title="种子 42　-0.00030" style="left:49.925377%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00254" style="left:50.634353%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00069" style="left:50.173280%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00058" style="left:49.854530%;top:64%"></i>
+<i class="dot" title="种子 404　+0.00041" style="left:50.103328%;top:78%"></i>
+<i class="mark pos" style="left:50.138173%"></i></span><strong class="pos">+0.00055</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.353066</td><td>0.352768</td><td>-0.000298</td><td>0 → 0</td><td>17 → 17</td></tr>
+<tr><td>101</td><td>0.342693</td><td>0.345230</td><td>+0.002537</td><td>0 → 0</td><td>17 → 17</td></tr>
+<tr><td>202</td><td>0.363504</td><td>0.364197</td><td>+0.000693</td><td>0 → 0</td><td>17 → 17</td></tr>
+<tr><td>303</td><td>0.401093</td><td>0.400511</td><td>-0.000582</td><td>1 → 1</td><td>17 → 17</td></tr>
+<tr><td>404</td><td>0.347419</td><td>0.347832</td><td>+0.000413</td><td>4 → 4</td><td>17 → 17</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF02</b><small>相同</small><span class="axis">
+<i style="left:49.530699%;width:6.601269%"></i>
+<i class="dot" title="种子 42　-0.00091" style="left:49.772250%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00190" style="left:50.474975%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00188" style="left:49.530699%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00399" style="left:50.997498%;top:64%"></i>
+<i class="dot" title="种子 404　+0.02453" style="left:56.131967%;top:78%"></i>
+<i class="mark pos" style="left:51.381478%"></i></span><strong class="pos">+0.00553</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.407465</td><td>0.406554</td><td>-0.000911</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>101</td><td>0.378342</td><td>0.380242</td><td>+0.001900</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>202</td><td>0.342670</td><td>0.340793</td><td>-0.001877</td><td>2 → 2</td><td>2 → 2</td></tr>
+<tr><td>303</td><td>0.368988</td><td>0.372978</td><td>+0.003990</td><td>4 → 1</td><td>2 → 2</td></tr>
+<tr><td>404</td><td>0.378058</td><td>0.402586</td><td>+0.024528</td><td>3 → 3</td><td>2 → 2</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF03</b><small>有变化</small><span class="axis">
+<i style="left:39.789337%;width:33.132504%"></i>
+<i class="dot" title="种子 42　+0.06556" style="left:66.389665%;top:22%"></i>
+<i class="dot" title="种子 101　+0.09169" style="left:72.921842%;top:36%"></i>
+<i class="dot" title="种子 202　-0.04084" style="left:39.789337%;top:50%"></i>
+<i class="dot" title="种子 303　+0.01620" style="left:54.049182%;top:64%"></i>
+<i class="dot" title="种子 404　-0.01258" style="left:46.853996%;top:78%"></i>
+<i class="mark pos" style="left:56.000804%"></i></span><strong class="pos">+0.02400</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.252169</td><td>0.317728</td><td>+0.065559</td><td>1 → 1</td><td>3 → 4</td></tr>
+<tr><td>101</td><td>0.227913</td><td>0.319601</td><td>+0.091687</td><td>0 → 1</td><td>3 → 4</td></tr>
+<tr><td>202</td><td>0.321727</td><td>0.280885</td><td>-0.040843</td><td>1 → 1</td><td>3 → 4</td></tr>
+<tr><td>303</td><td>0.272901</td><td>0.289097</td><td>+0.016197</td><td>4 → 0</td><td>3 → 4</td></tr>
+<tr><td>404</td><td>0.311737</td><td>0.299153</td><td>-0.012584</td><td>0 → 2</td><td>3 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF04</b><small>相同</small><span class="axis">
+<i style="left:45.778120%;width:4.614815%"></i>
+<i class="dot" title="种子 42　-0.00231" style="left:49.421674%;top:22%"></i>
+<i class="dot" title="种子 101　-0.01689" style="left:45.778120%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00034" style="left:49.913902%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00089" style="left:50.223669%;top:64%"></i>
+<i class="dot" title="种子 404　+0.00157" style="left:50.392935%;top:78%"></i>
+<i class="mark neg" style="left:49.146060%"></i></span><strong class="neg">-0.00342</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.375967</td><td>0.373654</td><td>-0.002313</td><td>2 → 2</td><td>3 → 3</td></tr>
+<tr><td>101</td><td>0.407200</td><td>0.390312</td><td>-0.016888</td><td>1 → 2</td><td>3 → 3</td></tr>
+<tr><td>202</td><td>0.412335</td><td>0.411991</td><td>-0.000344</td><td>2 → 2</td><td>3 → 3</td></tr>
+<tr><td>303</td><td>0.417279</td><td>0.418173</td><td>+0.000895</td><td>4 → 4</td><td>3 → 3</td></tr>
+<tr><td>404</td><td>0.427081</td><td>0.428653</td><td>+0.001572</td><td>4 → 4</td><td>3 → 3</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF05</b><small>有变化</small><span class="axis">
+<i style="left:28.883038%;width:33.036136%"></i>
+<i class="dot" title="种子 42　-0.02488" style="left:43.780844%;top:22%"></i>
+<i class="dot" title="种子 101　-0.01742" style="left:45.643961%;top:36%"></i>
+<i class="dot" title="种子 202　+0.04768" style="left:61.919174%;top:50%"></i>
+<i class="dot" title="种子 303　-0.08447" style="left:28.883038%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01548" style="left:53.871246%;top:78%"></i>
+<i class="mark neg" style="left:46.819653%"></i></span><strong class="neg">-0.01272</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.514232</td><td>0.489355</td><td>-0.024877</td><td>0 → 4</td><td>519 → 528</td></tr>
+<tr><td>101</td><td>0.585322</td><td>0.567898</td><td>-0.017424</td><td>3 → 1</td><td>519 → 528</td></tr>
+<tr><td>202</td><td>0.478521</td><td>0.526197</td><td>+0.047677</td><td>2 → 3</td><td>519 → 528</td></tr>
+<tr><td>303</td><td>0.569319</td><td>0.484851</td><td>-0.084468</td><td>1 → 3</td><td>519 → 528</td></tr>
+<tr><td>404</td><td>0.462506</td><td>0.477991</td><td>+0.015485</td><td>4 → 4</td><td>519 → 528</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF06</b><small>相同</small><span class="axis">
+<i style="left:37.009549%;width:14.560893%"></i>
+<i class="dot" title="种子 42　-0.05196" style="left:37.009549%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00015" style="left:49.963524%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00628" style="left:51.570442%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00089" style="left:49.777527%;top:64%"></i>
+<i class="dot" title="种子 404　-0.01227" style="left:46.933463%;top:78%"></i>
+<i class="mark neg" style="left:47.050901%"></i></span><strong class="neg">-0.01180</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.426195</td><td>0.374233</td><td>-0.051962</td><td>1 → 2</td><td>6 → 6</td></tr>
+<tr><td>101</td><td>0.363504</td><td>0.363358</td><td>-0.000146</td><td>0 → 0</td><td>6 → 6</td></tr>
+<tr><td>202</td><td>0.362545</td><td>0.368827</td><td>+0.006282</td><td>1 → 4</td><td>6 → 6</td></tr>
+<tr><td>303</td><td>0.402084</td><td>0.401194</td><td>-0.000890</td><td>4 → 4</td><td>6 → 6</td></tr>
+<tr><td>404</td><td>0.362583</td><td>0.350317</td><td>-0.012266</td><td>1 → 3</td><td>6 → 6</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF07</b><small>相同</small><span class="axis">
+<i style="left:38.511600%;width:11.838197%"></i>
+<i class="dot" title="种子 42　+0.00140" style="left:50.349796%;top:22%"></i>
+<i class="dot" title="种子 101　-0.04595" style="left:38.511600%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00075" style="left:50.186535%;top:50%"></i>
+<i class="dot" title="种子 303　-0.01671" style="left:45.822953%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00101" style="left:49.747092%;top:78%"></i>
+<i class="mark neg" style="left:46.923595%"></i></span><strong class="neg">-0.01231</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.443592</td><td>0.444991</td><td>+0.001399</td><td>4 → 4</td><td>4 → 4</td></tr>
+<tr><td>101</td><td>0.507528</td><td>0.461575</td><td>-0.045954</td><td>2 → 2</td><td>4 → 4</td></tr>
+<tr><td>202</td><td>0.515631</td><td>0.516377</td><td>+0.000746</td><td>4 → 4</td><td>4 → 4</td></tr>
+<tr><td>303</td><td>0.441914</td><td>0.425206</td><td>-0.016708</td><td>2 → 0</td><td>4 → 4</td></tr>
+<tr><td>404</td><td>0.497526</td><td>0.496514</td><td>-0.001012</td><td>2 → 2</td><td>4 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF08</b><small>相同</small><span class="axis">
+<i style="left:50.006986%;width:4.385686%"></i>
+<i class="dot" title="种子 42　+0.00003" style="left:50.006986%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00084" style="left:50.209140%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00104" style="left:50.260327%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00434" style="left:51.085880%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01757" style="left:54.392672%;top:78%"></i>
+<i class="mark pos" style="left:51.191001%"></i></span><strong class="pos">+0.00476</strong></summary>
+<table><tr><th>种子</th><th>S_opt</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.351384</td><td>0.351412</td><td>+0.000028</td><td>4 → 4</td><td>2 → 2</td></tr>
+<tr><td>101</td><td>0.296487</td><td>0.297324</td><td>+0.000837</td><td>0 → 0</td><td>2 → 2</td></tr>
+<tr><td>202</td><td>0.375062</td><td>0.376104</td><td>+0.001041</td><td>1 → 1</td><td>2 → 2</td></tr>
+<tr><td>303</td><td>0.326243</td><td>0.330587</td><td>+0.004344</td><td>0 → 0</td><td>2 → 2</td></tr>
+<tr><td>404</td><td>0.283254</td><td>0.300825</td><td>+0.017571</td><td>4 → 4</td><td>2 → 2</td></tr>
+</table></details>
+</div></div></section><section id="d2"><h2>S_opt − 无 MSA　<span>平均 +0.03803</span></h2>
+<p>首轮全部 12 条，复跑仅 9 条 DEV-F。当前显示 12 条。横轴为 Top-1 TM 差，向右表示 S_opt 得分更高。</p>
+<div class="scroll"><div class="fig"><div class="row scale"><b>目标</b><b>输入</b><div class="ruler">
+<span style="left:0%">-0.60</span>
+<span style="left:25%">-0.30</span>
+<span style="left:50%">0</span>
+<span style="left:75%">+0.30</span>
+<span style="left:100%">+0.60</span>
+</div><b>平均差</b></div>
+<details class=""><summary class="row"><b>DF00</b><small>实采同源</small><span class="axis">
+<i style="left:47.414379%;width:5.646079%"></i>
+<i class="dot" title="种子 42　+0.00788" style="left:50.656482%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00950" style="left:49.208331%;top:36%"></i>
+<i class="dot" title="种子 202　-0.01518" style="left:48.735194%;top:50%"></i>
+<i class="dot" title="种子 303　-0.03103" style="left:47.414379%;top:64%"></i>
+<i class="dot" title="种子 404　+0.03673" style="left:53.060458%;top:78%"></i>
+<i class="mark neg" style="left:49.814969%"></i></span><strong class="neg">-0.00222</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.364595</td><td>0.372473</td><td>+0.007878</td><td>4 → 2</td><td>1 → 13</td></tr>
+<tr><td>101</td><td>0.365815</td><td>0.356315</td><td>-0.009500</td><td>1 → 4</td><td>1 → 13</td></tr>
+<tr><td>202</td><td>0.355993</td><td>0.340815</td><td>-0.015178</td><td>2 → 4</td><td>1 → 13</td></tr>
+<tr><td>303</td><td>0.373072</td><td>0.342045</td><td>-0.031027</td><td>0 → 2</td><td>1 → 13</td></tr>
+<tr><td>404</td><td>0.324388</td><td>0.361113</td><td>+0.036725</td><td>2 → 3</td><td>1 → 13</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF01</b><small>实采同源</small><span class="axis">
+<i style="left:40.105278%;width:9.589675%"></i>
+<i class="dot" title="种子 42　-0.03933" style="left:46.722206%;top:22%"></i>
+<i class="dot" title="种子 101　-0.11874" style="left:40.105278%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00366" style="left:49.694953%;top:50%"></i>
+<i class="dot" title="种子 303　-0.03867" style="left:46.777212%;top:64%"></i>
+<i class="dot" title="种子 404　-0.05238" style="left:45.635247%;top:78%"></i>
+<i class="mark neg" style="left:45.786979%"></i></span><strong class="neg">-0.05056</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.391444</td><td>0.352110</td><td>-0.039334</td><td>4 → 0</td><td>1 → 17</td></tr>
+<tr><td>101</td><td>0.461407</td><td>0.342670</td><td>-0.118737</td><td>1 → 0</td><td>1 → 17</td></tr>
+<tr><td>202</td><td>0.369014</td><td>0.365354</td><td>-0.003661</td><td>4 → 0</td><td>1 → 17</td></tr>
+<tr><td>303</td><td>0.439198</td><td>0.400525</td><td>-0.038673</td><td>1 → 1</td><td>1 → 17</td></tr>
+<tr><td>404</td><td>0.400196</td><td>0.347819</td><td>-0.052377</td><td>0 → 4</td><td>1 → 17</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF02</b><small>仅自拷贝</small><span class="axis">
+<i style="left:49.645887%;width:3.489434%"></i>
+<i class="dot" title="种子 42　-0.00425" style="left:49.645887%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00137" style="left:49.885677%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00163" style="left:50.135490%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00353" style="left:50.293759%;top:64%"></i>
+<i class="dot" title="种子 404　+0.03762" style="left:53.135321%;top:78%"></i>
+<i class="mark pos" style="left:50.619227%"></i></span><strong class="pos">+0.00743</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.410861</td><td>0.406612</td><td>-0.004249</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.376745</td><td>0.375373</td><td>-0.001372</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.420352</td><td>0.421977</td><td>+0.001626</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.369222</td><td>0.372747</td><td>+0.003525</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.374381</td><td>0.412004</td><td>+0.037624</td><td>3 → 3</td><td>1 → 2</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF03</b><small>实采同源</small><span class="axis">
+<i style="left:43.407028%;width:8.811618%"></i>
+<i class="dot" title="种子 42　+0.00985" style="left:50.820670%;top:22%"></i>
+<i class="dot" title="种子 101　-0.07912" style="left:43.407028%;top:36%"></i>
+<i class="dot" title="种子 202　+0.01491" style="left:51.242415%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00562" style="left:49.532003%;top:64%"></i>
+<i class="dot" title="种子 404　+0.02662" style="left:52.218646%;top:78%"></i>
+<i class="mark neg" style="left:49.444152%"></i></span><strong class="neg">-0.00667</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.237708</td><td>0.247556</td><td>+0.009848</td><td>1 → 1</td><td>1 → 3</td></tr>
+<tr><td>101</td><td>0.308069</td><td>0.228954</td><td>-0.079116</td><td>0 → 0</td><td>1 → 3</td></tr>
+<tr><td>202</td><td>0.232854</td><td>0.247763</td><td>+0.014909</td><td>4 → 0</td><td>1 → 3</td></tr>
+<tr><td>303</td><td>0.250112</td><td>0.244496</td><td>-0.005616</td><td>2 → 3</td><td>1 → 3</td></tr>
+<tr><td>404</td><td>0.238321</td><td>0.264945</td><td>+0.026624</td><td>2 → 0</td><td>1 → 3</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF04</b><small>实采同源</small><span class="axis">
+<i style="left:50.008594%;width:2.112983%"></i>
+<i class="dot" title="种子 42　+0.01053" style="left:50.877485%;top:22%"></i>
+<i class="dot" title="种子 101　+0.01584" style="left:51.320099%;top:36%"></i>
+<i class="dot" title="种子 202　+0.02546" style="left:52.121577%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00010" style="left:50.008594%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01938" style="left:51.614622%;top:78%"></i>
+<i class="mark pos" style="left:51.188475%"></i></span><strong class="pos">+0.01426</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.406074</td><td>0.416604</td><td>+0.010530</td><td>0 → 0</td><td>1 → 3</td></tr>
+<tr><td>101</td><td>0.374455</td><td>0.390296</td><td>+0.015841</td><td>2 → 2</td><td>1 → 3</td></tr>
+<tr><td>202</td><td>0.404452</td><td>0.429911</td><td>+0.025459</td><td>2 → 1</td><td>1 → 3</td></tr>
+<tr><td>303</td><td>0.416689</td><td>0.416792</td><td>+0.000103</td><td>4 → 4</td><td>1 → 3</td></tr>
+<tr><td>404</td><td>0.407645</td><td>0.427020</td><td>+0.019375</td><td>4 → 4</td><td>1 → 3</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF05</b><small>实采同源</small><span class="axis">
+<i style="left:60.356292%;width:13.433223%"></i>
+<i class="dot" title="种子 42　+0.24949" style="left:70.790719%;top:22%"></i>
+<i class="dot" title="种子 101　+0.22510" style="left:68.758318%;top:36%"></i>
+<i class="dot" title="种子 202　+0.12428" style="left:60.356292%;top:50%"></i>
+<i class="dot" title="种子 303　+0.28547" style="left:73.789515%;top:64%"></i>
+<i class="dot" title="种子 404　+0.19238" style="left:66.031968%;top:78%"></i>
+<i class="mark pos" style="left:67.945362%"></i></span><strong class="pos">+0.21534</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.263561</td><td>0.513050</td><td>+0.249489</td><td>1 → 0</td><td>1 → 519</td></tr>
+<tr><td>101</td><td>0.294020</td><td>0.519120</td><td>+0.225100</td><td>2 → 4</td><td>1 → 519</td></tr>
+<tr><td>202</td><td>0.337160</td><td>0.461435</td><td>+0.124276</td><td>1 → 2</td><td>1 → 519</td></tr>
+<tr><td>303</td><td>0.288079</td><td>0.573553</td><td>+0.285474</td><td>0 → 1</td><td>1 → 519</td></tr>
+<tr><td>404</td><td>0.269018</td><td>0.461401</td><td>+0.192384</td><td>3 → 4</td><td>1 → 519</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF06</b><small>实采同源</small><span class="axis">
+<i style="left:47.440972%;width:9.257128%"></i>
+<i class="dot" title="种子 42　+0.03950" style="left:53.291780%;top:22%"></i>
+<i class="dot" title="种子 101　-0.01836" style="left:48.469942%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00686" style="left:50.571729%;top:50%"></i>
+<i class="dot" title="种子 303　+0.08038" style="left:56.698100%;top:64%"></i>
+<i class="dot" title="种子 404　-0.03071" style="left:47.440972%;top:78%"></i>
+<i class="mark pos" style="left:51.294504%"></i></span><strong class="pos">+0.01553</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.361327</td><td>0.400828</td><td>+0.039501</td><td>4 → 4</td><td>1 → 6</td></tr>
+<tr><td>101</td><td>0.384819</td><td>0.366458</td><td>-0.018361</td><td>4 → 0</td><td>1 → 6</td></tr>
+<tr><td>202</td><td>0.362526</td><td>0.369387</td><td>+0.006861</td><td>2 → 4</td><td>1 → 6</td></tr>
+<tr><td>303</td><td>0.320796</td><td>0.401173</td><td>+0.080377</td><td>2 → 4</td><td>1 → 6</td></tr>
+<tr><td>404</td><td>0.394051</td><td>0.363343</td><td>-0.030708</td><td>4 → 1</td><td>1 → 6</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF07</b><small>实采同源</small><span class="axis">
+<i style="left:47.383660%;width:3.966611%"></i>
+<i class="dot" title="种子 42　+0.01620" style="left:51.350271%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00930" style="left:50.775152%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00615" style="left:49.487875%;top:50%"></i>
+<i class="dot" title="种子 303　-0.03140" style="left:47.383660%;top:64%"></i>
+<i class="dot" title="种子 404　+0.00791" style="left:50.659412%;top:78%"></i>
+<i class="mark neg" style="left:49.931274%"></i></span><strong class="neg">-0.00082</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.441775</td><td>0.457979</td><td>+0.016203</td><td>3 → 4</td><td>1 → 4</td></tr>
+<tr><td>101</td><td>0.490434</td><td>0.499735</td><td>+0.009302</td><td>4 → 4</td><td>1 → 4</td></tr>
+<tr><td>202</td><td>0.523385</td><td>0.517239</td><td>-0.006145</td><td>4 → 4</td><td>1 → 4</td></tr>
+<tr><td>303</td><td>0.457906</td><td>0.426510</td><td>-0.031396</td><td>2 → 0</td><td>1 → 4</td></tr>
+<tr><td>404</td><td>0.489042</td><td>0.496955</td><td>+0.007913</td><td>2 → 2</td><td>1 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF08</b><small>零命中</small><span class="axis">
+<i style="left:45.420032%;width:4.603931%"></i>
+<i class="dot" title="种子 42　-0.00052" style="left:49.956689%;top:22%"></i>
+<i class="dot" title="种子 101　-0.05496" style="left:45.420032%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00029" style="left:50.023963%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00053" style="left:49.956148%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00699" style="left:49.417810%;top:78%"></i>
+<i class="mark neg" style="left:48.954929%"></i></span><strong class="neg">-0.01254</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.351014</td><td>0.350495</td><td>-0.000520</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.351447</td><td>0.296487</td><td>-0.054960</td><td>2 → 0</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.375290</td><td>0.375578</td><td>+0.000288</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.329727</td><td>0.329201</td><td>-0.000526</td><td>0 → 0</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.286364</td><td>0.279378</td><td>-0.006986</td><td>1 → 4</td><td>1 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C00</b><small>零命中</small><span class="axis">
+<i style="left:49.649020%;width:0.413420%"></i>
+<i class="dot" title="种子 42　-0.00032" style="left:49.973371%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00029" style="left:50.024030%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00177" style="left:49.852641%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00075" style="left:50.062441%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00421" style="left:49.649020%;top:78%"></i>
+<i class="mark neg" style="left:49.912300%"></i></span><strong class="neg">-0.00105</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.344290</td><td>0.343970</td><td>-0.000320</td><td>2 → 2</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.330816</td><td>0.331104</td><td>+0.000288</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.327110</td><td>0.325342</td><td>-0.001768</td><td>3 → 2</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.334319</td><td>0.335068</td><td>+0.000749</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.324461</td><td>0.320249</td><td>-0.004212</td><td>4 → 3</td><td>1 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C01</b><small>零命中</small><span class="axis">
+<i style="left:48.847732%;width:1.218953%"></i>
+<i class="dot" title="种子 42　-0.00308" style="left:49.743039%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00843" style="left:49.297144%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00691" style="left:49.423818%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00080" style="left:50.066685%;top:64%"></i>
+<i class="dot" title="种子 404　-0.01383" style="left:48.847732%;top:78%"></i>
+<i class="mark neg" style="left:49.475684%"></i></span><strong class="neg">-0.00629</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.488375</td><td>0.485292</td><td>-0.003084</td><td>3 → 3</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.523844</td><td>0.515410</td><td>-0.008434</td><td>3 → 3</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.461291</td><td>0.454377</td><td>-0.006914</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.529127</td><td>0.529927</td><td>+0.000800</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.581769</td><td>0.567942</td><td>-0.013827</td><td>3 → 3</td><td>1 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C02</b><small>实采同源</small><span class="axis">
+<i style="left:70.091584%;width:7.165578%"></i>
+<i class="dot" title="种子 42　+0.32709" style="left:77.257162%;top:22%"></i>
+<i class="dot" title="种子 101　+0.28727" style="left:73.938877%;top:36%"></i>
+<i class="dot" title="种子 202　+0.24882" style="left:70.734840%;top:50%"></i>
+<i class="dot" title="种子 303　+0.24110" style="left:70.091584%;top:64%"></i>
+<i class="dot" title="种子 404　+0.31526" style="left:76.271505%;top:78%"></i>
+<i class="mark pos" style="left:73.658794%"></i></span><strong class="pos">+0.28391</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>S_opt</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.330233</td><td>0.657319</td><td>+0.327086</td><td>1 → 1</td><td>1 → 322</td></tr>
+<tr><td>101</td><td>0.323926</td><td>0.611192</td><td>+0.287267</td><td>1 → 3</td><td>1 → 322</td></tr>
+<tr><td>202</td><td>0.339882</td><td>0.588700</td><td>+0.248818</td><td>0 → 4</td><td>1 → 322</td></tr>
+<tr><td>303</td><td>0.342851</td><td>0.583950</td><td>+0.241099</td><td>4 → 1</td><td>1 → 322</td></tr>
+<tr><td>404</td><td>0.319318</td><td>0.634576</td><td>+0.315258</td><td>3 → 1</td><td>1 → 322</td></tr>
+</table></details>
+</div></div></section><section id="d3"><h2>W2 − 无 MSA　<span>平均 +0.03961</span></h2>
+<p>首轮全部 12 条，复跑仅 9 条 DEV-F。当前显示 12 条。横轴为 Top-1 TM 差，向右表示 W2 得分更高。</p>
+<div class="scroll"><div class="fig"><div class="row scale"><b>目标</b><b>输入</b><div class="ruler">
+<span style="left:0%">-0.60</span>
+<span style="left:25%">-0.30</span>
+<span style="left:50%">0</span>
+<span style="left:75%">+0.30</span>
+<span style="left:100%">+0.60</span>
+</div><b>平均差</b></div>
+<details class=""><summary class="row"><b>DF00</b><small>实采同源</small><span class="axis">
+<i style="left:47.304081%;width:4.980077%"></i>
+<i class="dot" title="种子 42　+0.00793" style="left:50.660497%;top:22%"></i>
+<i class="dot" title="种子 101　-0.00965" style="left:49.195531%;top:36%"></i>
+<i class="dot" title="种子 202　-0.01557" style="left:48.702528%;top:50%"></i>
+<i class="dot" title="种子 303　-0.03235" style="left:47.304081%;top:64%"></i>
+<i class="dot" title="种子 404　+0.02741" style="left:52.284158%;top:78%"></i>
+<i class="mark neg" style="left:49.629359%"></i></span><strong class="neg">-0.00445</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.364595</td><td>0.372521</td><td>+0.007926</td><td>4 → 2</td><td>1 → 13</td></tr>
+<tr><td>101</td><td>0.365815</td><td>0.356162</td><td>-0.009654</td><td>1 → 4</td><td>1 → 13</td></tr>
+<tr><td>202</td><td>0.355993</td><td>0.340423</td><td>-0.015570</td><td>2 → 4</td><td>1 → 13</td></tr>
+<tr><td>303</td><td>0.373072</td><td>0.340721</td><td>-0.032351</td><td>0 → 2</td><td>1 → 13</td></tr>
+<tr><td>404</td><td>0.324388</td><td>0.351798</td><td>+0.027410</td><td>2 → 0</td><td>1 → 13</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF01</b><small>实采同源</small><span class="axis">
+<i style="left:40.270157%;width:9.587577%"></i>
+<i class="dot" title="种子 42　-0.03986" style="left:46.678302%;top:22%"></i>
+<i class="dot" title="种子 101　-0.11676" style="left:40.270157%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00171" style="left:49.857734%;top:50%"></i>
+<i class="dot" title="种子 303　-0.03969" style="left:46.692446%;top:64%"></i>
+<i class="dot" title="种子 404　-0.03724" style="left:46.896746%;top:78%"></i>
+<i class="mark neg" style="left:46.079077%"></i></span><strong class="neg">-0.04705</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.391444</td><td>0.351583</td><td>-0.039860</td><td>4 → 0</td><td>1 → 17</td></tr>
+<tr><td>101</td><td>0.461407</td><td>0.344648</td><td>-0.116758</td><td>1 → 0</td><td>1 → 17</td></tr>
+<tr><td>202</td><td>0.369014</td><td>0.367307</td><td>-0.001707</td><td>4 → 0</td><td>1 → 17</td></tr>
+<tr><td>303</td><td>0.439198</td><td>0.399508</td><td>-0.039691</td><td>1 → 1</td><td>1 → 17</td></tr>
+<tr><td>404</td><td>0.400196</td><td>0.362957</td><td>-0.037239</td><td>0 → 2</td><td>1 → 17</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF02</b><small>仅自拷贝</small><span class="axis">
+<i style="left:43.482755%;width:7.766632%"></i>
+<i class="dot" title="种子 42　-0.00338" style="left:49.718648%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00352" style="left:50.293581%;top:36%"></i>
+<i class="dot" title="种子 202　-0.07821" style="left:43.482755%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00272" style="left:50.226495%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01499" style="left:51.249387%;top:78%"></i>
+<i class="mark neg" style="left:48.994173%"></i></span><strong class="neg">-0.01207</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.410861</td><td>0.407485</td><td>-0.003376</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.376745</td><td>0.380268</td><td>+0.003523</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.420352</td><td>0.342145</td><td>-0.078207</td><td>1 → 2</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.369222</td><td>0.371940</td><td>+0.002718</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.374381</td><td>0.389373</td><td>+0.014993</td><td>3 → 3</td><td>1 → 2</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF03</b><small>实采同源</small><span class="axis">
+<i style="left:50.955788%;width:5.706219%"></i>
+<i class="dot" title="种子 42　+0.07994" style="left:56.662007%;top:22%"></i>
+<i class="dot" title="种子 101　+0.01147" style="left:50.955788%;top:36%"></i>
+<i class="dot" title="种子 202　+0.04878" style="left:54.065058%;top:50%"></i>
+<i class="dot" title="种子 303　+0.03926" style="left:53.271370%;top:64%"></i>
+<i class="dot" title="种子 404　+0.06058" style="left:55.048293%;top:78%"></i>
+<i class="mark pos" style="left:54.000503%"></i></span><strong class="pos">+0.04801</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.237708</td><td>0.317652</td><td>+0.079944</td><td>1 → 1</td><td>1 → 4</td></tr>
+<tr><td>101</td><td>0.308069</td><td>0.319539</td><td>+0.011469</td><td>0 → 1</td><td>1 → 4</td></tr>
+<tr><td>202</td><td>0.232854</td><td>0.281635</td><td>+0.048781</td><td>4 → 1</td><td>1 → 4</td></tr>
+<tr><td>303</td><td>0.250112</td><td>0.289369</td><td>+0.039256</td><td>2 → 0</td><td>1 → 4</td></tr>
+<tr><td>404</td><td>0.238321</td><td>0.298901</td><td>+0.060580</td><td>2 → 2</td><td>1 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF04</b><small>实采同源</small><span class="axis">
+<i style="left:47.366949%;width:4.687870%"></i>
+<i class="dot" title="种子 42　-0.03160" style="left:47.366949%;top:22%"></i>
+<i class="dot" title="种子 101　+0.01727" style="left:51.438809%;top:36%"></i>
+<i class="dot" title="种子 202　+0.02466" style="left:52.054819%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00036" style="left:50.029663%;top:64%"></i>
+<i class="dot" title="种子 404　+0.02005" style="left:51.671066%;top:78%"></i>
+<i class="mark pos" style="left:50.512261%"></i></span><strong class="pos">+0.00615</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.406074</td><td>0.374478</td><td>-0.031597</td><td>0 → 2</td><td>1 → 3</td></tr>
+<tr><td>101</td><td>0.374455</td><td>0.391721</td><td>+0.017266</td><td>2 → 2</td><td>1 → 3</td></tr>
+<tr><td>202</td><td>0.404452</td><td>0.429110</td><td>+0.024658</td><td>2 → 1</td><td>1 → 3</td></tr>
+<tr><td>303</td><td>0.416689</td><td>0.417044</td><td>+0.000356</td><td>4 → 4</td><td>1 → 3</td></tr>
+<tr><td>404</td><td>0.407645</td><td>0.427698</td><td>+0.020053</td><td>4 → 4</td><td>1 → 3</td></tr>
+</table></details>
+<details class="changed"><summary class="row"><b>DF05</b><small>实采同源</small><span class="axis">
+<i style="left:51.528160%;width:21.562170%"></i>
+<i class="dot" title="种子 42　+0.22447" style="left:68.705584%;top:22%"></i>
+<i class="dot" title="种子 101　+0.27708" style="left:73.090330%;top:36%"></i>
+<i class="dot" title="种子 202　+0.01834" style="left:51.528160%;top:50%"></i>
+<i class="dot" title="种子 303　+0.20016" style="left:66.679769%;top:64%"></i>
+<i class="dot" title="种子 404　+0.21232" style="left:67.693586%;top:78%"></i>
+<i class="mark pos" style="left:65.539486%"></i></span><strong class="pos">+0.18647</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.263561</td><td>0.488028</td><td>+0.224467</td><td>1 → 4</td><td>1 → 528</td></tr>
+<tr><td>101</td><td>0.294020</td><td>0.571104</td><td>+0.277084</td><td>2 → 1</td><td>1 → 528</td></tr>
+<tr><td>202</td><td>0.337160</td><td>0.355498</td><td>+0.018338</td><td>1 → 0</td><td>1 → 528</td></tr>
+<tr><td>303</td><td>0.288079</td><td>0.488236</td><td>+0.200157</td><td>0 → 0</td><td>1 → 528</td></tr>
+<tr><td>404</td><td>0.269018</td><td>0.481341</td><td>+0.212323</td><td>3 → 4</td><td>1 → 528</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF06</b><small>实采同源</small><span class="axis">
+<i style="left:46.290488%;width:10.486825%"></i>
+<i class="dot" title="种子 42　+0.03500" style="left:52.916486%;top:22%"></i>
+<i class="dot" title="种子 101　-0.02307" style="left:48.077350%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00745" style="left:50.621145%;top:50%"></i>
+<i class="dot" title="种子 303　+0.08133" style="left:56.777313%;top:64%"></i>
+<i class="dot" title="种子 404　-0.04451" style="left:46.290488%;top:78%"></i>
+<i class="mark pos" style="left:50.936556%"></i></span><strong class="pos">+0.01124</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.361327</td><td>0.396325</td><td>+0.034998</td><td>4 → 4</td><td>1 → 6</td></tr>
+<tr><td>101</td><td>0.384819</td><td>0.361747</td><td>-0.023072</td><td>4 → 0</td><td>1 → 6</td></tr>
+<tr><td>202</td><td>0.362526</td><td>0.369980</td><td>+0.007454</td><td>2 → 4</td><td>1 → 6</td></tr>
+<tr><td>303</td><td>0.320796</td><td>0.402123</td><td>+0.081328</td><td>2 → 4</td><td>1 → 6</td></tr>
+<tr><td>404</td><td>0.394051</td><td>0.349537</td><td>-0.044514</td><td>4 → 3</td><td>1 → 6</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF07</b><small>实采同源</small><span class="axis">
+<i style="left:47.567382%;width:2.984851%"></i>
+<i class="dot" title="种子 42　+0.00663" style="left:50.552233%;top:22%"></i>
+<i class="dot" title="种子 101　-0.02919" style="left:47.567382%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00754" style="left:49.371674%;top:50%"></i>
+<i class="dot" title="种子 303　-0.01335" style="left:48.887853%;top:64%"></i>
+<i class="dot" title="种子 404　+0.00372" style="left:50.310274%;top:78%"></i>
+<i class="mark neg" style="left:49.337883%"></i></span><strong class="neg">-0.00795</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.441775</td><td>0.448402</td><td>+0.006627</td><td>3 → 4</td><td>1 → 4</td></tr>
+<tr><td>101</td><td>0.490434</td><td>0.461242</td><td>-0.029191</td><td>4 → 2</td><td>1 → 4</td></tr>
+<tr><td>202</td><td>0.523385</td><td>0.515845</td><td>-0.007540</td><td>4 → 4</td><td>1 → 4</td></tr>
+<tr><td>303</td><td>0.457906</td><td>0.444560</td><td>-0.013346</td><td>2 → 2</td><td>1 → 4</td></tr>
+<tr><td>404</td><td>0.489042</td><td>0.492765</td><td>+0.003723</td><td>2 → 2</td><td>1 → 4</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>DF08</b><small>零命中</small><span class="axis">
+<i style="left:49.939388%;width:1.217932%"></i>
+<i class="dot" title="种子 42　-0.00073" style="left:49.939388%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00048" style="left:50.040408%;top:36%"></i>
+<i class="dot" title="种子 202　+0.00072" style="left:50.059633%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00252" style="left:50.209720%;top:64%"></i>
+<i class="dot" title="种子 404　+0.01389" style="left:51.157320%;top:78%"></i>
+<i class="mark pos" style="left:50.281294%"></i></span><strong class="pos">+0.00338</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.351014</td><td>0.350287</td><td>-0.000727</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.351447</td><td>0.351932</td><td>+0.000485</td><td>2 → 2</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.375290</td><td>0.376006</td><td>+0.000716</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.329727</td><td>0.332243</td><td>+0.002517</td><td>0 → 0</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.286364</td><td>0.300252</td><td>+0.013888</td><td>1 → 1</td><td>1 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C00</b><small>零命中</small><span class="axis">
+<i style="left:49.614466%;width:0.385595%"></i>
+<i class="dot" title="种子 42　-0.00001" style="left:49.999074%;top:22%"></i>
+<i class="dot" title="种子 101　+0.00000" style="left:50.000061%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00150" style="left:49.875203%;top:50%"></i>
+<i class="dot" title="种子 303　-0.00019" style="left:49.984125%;top:64%"></i>
+<i class="dot" title="种子 404　-0.00463" style="left:49.614466%;top:78%"></i>
+<i class="mark neg" style="left:49.894586%"></i></span><strong class="neg">-0.00126</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.344290</td><td>0.344278</td><td>-0.000011</td><td>2 → 2</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.330816</td><td>0.330816</td><td>+0.000001</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.327110</td><td>0.325612</td><td>-0.001498</td><td>3 → 2</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.334319</td><td>0.334128</td><td>-0.000190</td><td>4 → 4</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.324461</td><td>0.319835</td><td>-0.004626</td><td>4 → 3</td><td>1 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C01</b><small>零命中</small><span class="axis">
+<i style="left:45.517427%;width:7.220270%"></i>
+<i class="dot" title="种子 42　+0.03285" style="left:52.737697%;top:22%"></i>
+<i class="dot" title="种子 101　-0.01675" style="left:48.604045%;top:36%"></i>
+<i class="dot" title="种子 202　-0.00120" style="left:49.899771%;top:50%"></i>
+<i class="dot" title="种子 303　+0.00064" style="left:50.053050%;top:64%"></i>
+<i class="dot" title="种子 404　-0.05379" style="left:45.517427%;top:78%"></i>
+<i class="mark neg" style="left:49.362398%"></i></span><strong class="neg">-0.00765</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.488375</td><td>0.521228</td><td>+0.032852</td><td>3 → 4</td><td>1 → 2</td></tr>
+<tr><td>101</td><td>0.523844</td><td>0.507093</td><td>-0.016751</td><td>3 → 1</td><td>1 → 2</td></tr>
+<tr><td>202</td><td>0.461291</td><td>0.460088</td><td>-0.001203</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>303</td><td>0.529127</td><td>0.529763</td><td>+0.000637</td><td>1 → 1</td><td>1 → 2</td></tr>
+<tr><td>404</td><td>0.581769</td><td>0.527978</td><td>-0.053791</td><td>3 → 0</td><td>1 → 2</td></tr>
+</table></details>
+<details class=""><summary class="row"><b>C02</b><small>实采同源</small><span class="axis">
+<i style="left:70.062200%;width:13.662614%"></i>
+<i class="dot" title="种子 42　+0.40470" style="left:83.724814%;top:22%"></i>
+<i class="dot" title="种子 101　+0.29116" style="left:74.263496%;top:36%"></i>
+<i class="dot" title="种子 202　+0.24980" style="left:70.816834%;top:50%"></i>
+<i class="dot" title="种子 303　+0.24075" style="left:70.062200%;top:64%"></i>
+<i class="dot" title="种子 404　+0.31635" style="left:76.362636%;top:78%"></i>
+<i class="mark pos" style="left:75.045996%"></i></span><strong class="pos">+0.30055</strong></summary>
+<table><tr><th>种子</th><th>无 MSA</th><th>W2</th><th>差值</th><th>Top-1 索引</th><th>输入深度</th></tr>
+<tr><td>42</td><td>0.330233</td><td>0.734931</td><td>+0.404698</td><td>1 → 0</td><td>1 → 322</td></tr>
+<tr><td>101</td><td>0.323926</td><td>0.615088</td><td>+0.291162</td><td>1 → 3</td><td>1 → 322</td></tr>
+<tr><td>202</td><td>0.339882</td><td>0.589684</td><td>+0.249802</td><td>0 → 4</td><td>1 → 322</td></tr>
+<tr><td>303</td><td>0.342851</td><td>0.583598</td><td>+0.240746</td><td>4 → 1</td><td>1 → 322</td></tr>
+<tr><td>404</td><td>0.319318</td><td>0.635670</td><td>+0.316352</td><td>3 → 1</td><td>1 → 322</td></tr>
+</table></details>
+</div></div></section><footer>每种子按未舍入 pLDDT 从 5 个候选中选一个，索引从 0 起。五种子均值再按目标等权。横轴在与无 MSA 对比时扩大。首轮固定，复跑仅用于检查稳定性。此为探索性面板，不能据此宣称 W2 普遍优于 S_opt。</footer></body></html>

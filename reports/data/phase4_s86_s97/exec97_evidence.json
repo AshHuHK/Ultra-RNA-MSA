@@ -1,0 +1,180 @@
+{
+  "L3": {
+    "delta_s": -0.6524795553026088,
+    "mean_S": 10.30309530502806,
+    "mean_W": 9.650615749725452,
+    "pairs": 24,
+    "paths": {
+      "early": {
+        "n": 6,
+        "wins": 6
+      },
+      "rescore": {
+        "n": 10,
+        "wins": 0
+      },
+      "strict_plus": {
+        "n": 6,
+        "wins": 2
+      },
+      "update_only": {
+        "n": 2,
+        "wins": 0
+      }
+    },
+    "ratio95": 1.0190590883624466
+  },
+  "confirm_ret": {
+    "mean_S": 115.18520320393145,
+    "mean_W": 111.84938876330853,
+    "raw": {
+      "S_opt": [
+        113.60704286023974,
+        116.76336354762316
+      ],
+      "W2": [
+        112.33906501531601,
+        111.35971251130104
+      ]
+    },
+    "wall_ratio": 0.9710395576182039,
+    "wall_saving_pct": 2.896044238179607
+  },
+  "dev65": {
+    "D_nonserver_once": 327.951316639781,
+    "D_over_W": 1.4208275279246625,
+    "mean_S": 249.6489293668419,
+    "mean_W": 230.8171190340072,
+    "raw": {
+      "S_opt": [
+        246.70978831127286,
+        252.58807042241096
+      ],
+      "W2": [
+        229.80703626573086,
+        231.82720180228353
+      ]
+    },
+    "wall_ratio": 0.9245668291845038,
+    "wall_saving_pct": 7.543317081549617
+  },
+  "pilot": {
+    "appended_evalues": {
+      "P3D_DF03": [
+        5.555e-10
+      ],
+      "P3D_DF05": [
+        0.0004152,
+        0.001383,
+        0.008044,
+        0.008044,
+        0.008044,
+        0.008044,
+        0.01456,
+        0.01774,
+        0.01774,
+        0.03211,
+        0.03914,
+        0.03975
+      ]
+    },
+    "changed_first_repeat": {
+      "P3D_DF03": [
+        0.054676211717292776,
+        0.02400321737681284
+      ],
+      "P3D_DF05": [
+        -0.028870520578199433,
+        -0.012721389754102797
+      ]
+    },
+    "first": {
+      "S_opt_minus_query_only": {
+        "lt_m010": 0,
+        "mean": 0.038026649995694495,
+        "median": -0.0009385527635591528,
+        "min_loo": 0.015674025146186044,
+        "n": 12,
+        "positive": 5
+      },
+      "W2_minus_S_opt": {
+        "lt_m010": 0,
+        "mean": 0.0015869230054585918,
+        "median": -0.0017933727698244695,
+        "min_loo": -0.0032393759683445158,
+        "n": 12,
+        "positive": 4
+      },
+      "W2_minus_query_only": {
+        "lt_m010": 0,
+        "mean": 0.03961357300115309,
+        "median": 0.0010552769660515937,
+        "min_loo": 0.01589190196681277,
+        "n": 12,
+        "positive": 6
+      }
+    },
+    "index_switch": 13,
+    "max_abs_jitter": 0.07983282253743168,
+    "mean_abs_jitter": 0.010773678697019461,
+    "repeat_features_and_trace": 90,
+    "same_trajectory": 50
+  },
+  "published_cap100": {
+    "gates": {
+      "r25c_delta_lb95_ge_m1pp": false,
+      "rec_lb95_gt_0": true,
+      "rec_loo_min_gt_0": true,
+      "rec_point_ge_2pp": true,
+      "worst_family_ge_m5pp": true
+    },
+    "mean_dprecision_pp": -1.977818575186922,
+    "mean_drec_pp": 2.9311323260967916,
+    "n": 60,
+    "n_precision": 59,
+    "published_precision_lb95_pp": -3.4247820968565086
+  },
+  "published_cap300": {
+    "gates": {
+      "r25c_delta_lb95_ge_m1pp": false,
+      "rec_lb95_gt_0": true,
+      "rec_loo_min_gt_0": true,
+      "rec_point_ge_2pp": true,
+      "worst_family_ge_m5pp": true
+    },
+    "mean_dprecision_pp": -2.0682749688092894,
+    "mean_drec_pp": 3.383438405761362,
+    "n": 60,
+    "n_precision": 59,
+    "published_precision_lb95_pp": -3.5517964169155363
+  },
+  "sealed_manifest_sha256": {
+    "work_agy/exec94": "31b28ceaee04d265a423f08a65defe6e2601dc66691f459f96a9bf12a93dd036",
+    "work_agy/exec96": "20356cf65a82b5f5a70b39773eb0ea75c67432f834beab16845372c2b3b98d92",
+    "work_codex1/exec85": "7ce51bf9a1bf583ef2c81a796420334407247f87e935b5ffa7c182507609fb0e",
+    "work_codex1/exec89": "bc8bbfe237e1a61ec96cf2357ad3cefb69a77ea456195518bf8ae5a6a2af8427",
+    "work_codex1/exec89/probe": "233c71db73f0883fcc8cd88d898418f2dedca0991dc52a48a5218e6e76b26c17",
+    "work_codex1/exec91": "8f69ace479d81558bb01b53f7efd639fc649173be432420835d883b7ceaf39d6",
+    "work_codex1/exec93": "6e05677bec1b6811f634f5567a691ee7354a15b916fb2a8cb3a65c373d372a6f",
+    "work_codex1/exec95": "a5ea911c97af98c67d291a5d6028e967ece80c9b0dde4b1d759a015a27e0f91f"
+  },
+  "used_files": {
+    "work_agy/exec94/blind_score_cap100/confirm_ret_score.json": "d572d5f21e8bee5e1b9aae25acdb6ac6be4215b9a61ba01d46b9549017af53be",
+    "work_agy/exec94/blind_score_cap100/per_family.tsv": "9f7a4bfb4fe6778412adcbe4ee6e6581035aa1c4095be6c7043d4286c6fa4f7c",
+    "work_agy/exec94/blind_score_cap300/confirm_ret_score.json": "6ac8d3164e87924792ab29acc93cefb0dc30b3abedc032183ec1cd75e8ce5bfd",
+    "work_agy/exec94/blind_score_cap300/per_family.tsv": "3280058f0e936fb8b69399d6038f1d96e6b1a58024dbca869fd6775a5f8ab7c1",
+    "work_agy/exec96/FINAL_REPORT.md": "ed34875604ef2ab16516e39a01ec25827ce69f7369a9577dcafa4badf43fbfe7",
+    "work_codex1/exec85/timing.tsv": "e425ec8a36f2e6b92da9d40eea9cc97e7ce0571446f3509cab6f06cdf92cfb7e",
+    "work_codex1/exec89/timing.tsv": "61e35f413712ba5c6464faffffcc36d27ad0a11943875299478168ff9e33f835",
+    "work_codex1/exec91/pairs.tsv": "baf94813bd49c1dbb166de4a4ea8cd0dfc2677386ecf549633aebbd5401c0c2c",
+    "work_codex1/exec91/summary.json": "59fc40ac77e681249ce7d7489bc1d7b0341f1752d9ca0dc4c1f165a2e5941338",
+    "work_codex1/exec93/run1/panel_3d/ab_S_opt/msas/P3D_DF03.a3m": "480c525b112f183bc45a73bba2c779b77ee42052557dbd448d7d78e20aa15d87",
+    "work_codex1/exec93/run1/panel_3d/ab_S_opt/msas/P3D_DF05.a3m": "aebb85390d07f9c4fb193991c90aeac9a6183158ab0502f71ca82755758250c3",
+    "work_codex1/exec93/run1/panel_3d/ab_W2/msas/P3D_DF03.a3m": "5177c17ffda5f55299e2b546c0a87e0c8fcb5378ebfa7aa93bef7b35cd326ef3",
+    "work_codex1/exec93/run1/panel_3d/ab_W2/msas/P3D_DF05.a3m": "bfb20ff90b993a5ba0c2e98e79e8c400a88c32cccbfd2ac1f486a4b1c3e344cf",
+    "work_codex1/exec93/timing.tsv": "494cbb655107523d854f8e35cdb63a975a86826c99249a4281ab24cd3a164a7d",
+    "work_codex1/exec95/analysis.json": "f9660c630861426132b6c242677bfdf93f74862b9e2c3b5042dee83251783f4a",
+    "work_codex1/exec95/run1/protenix_panel_3d.json": "a66d7fa2a6a2e380328d05e5510d60f36bfc0d7b061bb8a9a7bfc69055998a90",
+    "work_codex1/exec95/run2/protenix_devf_rep2.json": "3fe61861a2a3be6f88facb6fe54658d1372cbdfb97920a75b78baa67f4b79a77"
+  }
+}

@@ -1,0 +1,431 @@
+{
+  "schema_version": 1,
+  "seed": 20261230,
+  "n_queries": 60,
+  "excluded_dev_families_with_clans": 128,
+  "bad_vs_dev_rc_removed": 0,
+  "queries_fasta_sha256": "f8be97e15b2e587ea2c08fddc08262dcfb6ad7f472f8a0c502b211090066e377",
+  "sealed_gt_sha256": "0a0837f3976846b3f34be012b425a572d06cc038fbbf110247ee70e1485916da",
+  "queries": [
+    {
+      "idx": 0,
+      "query_id": "CRET00",
+      "length": 63,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 1,
+      "query_id": "CRET01",
+      "length": 66,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 2,
+      "query_id": "CRET02",
+      "length": 67,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 3,
+      "query_id": "CRET03",
+      "length": 71,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 4,
+      "query_id": "CRET04",
+      "length": 72,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 5,
+      "query_id": "CRET05",
+      "length": 73,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 6,
+      "query_id": "CRET06",
+      "length": 73,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 7,
+      "query_id": "CRET07",
+      "length": 73,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 8,
+      "query_id": "CRET08",
+      "length": 73,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 9,
+      "query_id": "CRET09",
+      "length": 75,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 10,
+      "query_id": "CRET10",
+      "length": 77,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 11,
+      "query_id": "CRET11",
+      "length": 78,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 12,
+      "query_id": "CRET12",
+      "length": 79,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 13,
+      "query_id": "CRET13",
+      "length": 80,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 14,
+      "query_id": "CRET14",
+      "length": 81,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 15,
+      "query_id": "CRET15",
+      "length": 81,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 16,
+      "query_id": "CRET16",
+      "length": 82,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 17,
+      "query_id": "CRET17",
+      "length": 83,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 18,
+      "query_id": "CRET18",
+      "length": 84,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 19,
+      "query_id": "CRET19",
+      "length": 84,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 20,
+      "query_id": "CRET20",
+      "length": 86,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 21,
+      "query_id": "CRET21",
+      "length": 86,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 22,
+      "query_id": "CRET22",
+      "length": 87,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 23,
+      "query_id": "CRET23",
+      "length": 88,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 24,
+      "query_id": "CRET24",
+      "length": 88,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 25,
+      "query_id": "CRET25",
+      "length": 90,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 26,
+      "query_id": "CRET26",
+      "length": 92,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 27,
+      "query_id": "CRET27",
+      "length": 93,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 28,
+      "query_id": "CRET28",
+      "length": 94,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 29,
+      "query_id": "CRET29",
+      "length": 95,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 30,
+      "query_id": "CRET30",
+      "length": 96,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 31,
+      "query_id": "CRET31",
+      "length": 97,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 32,
+      "query_id": "CRET32",
+      "length": 100,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 33,
+      "query_id": "CRET33",
+      "length": 100,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 34,
+      "query_id": "CRET34",
+      "length": 100,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 35,
+      "query_id": "CRET35",
+      "length": 109,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 36,
+      "query_id": "CRET36",
+      "length": 117,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 37,
+      "query_id": "CRET37",
+      "length": 119,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 38,
+      "query_id": "CRET38",
+      "length": 127,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 39,
+      "query_id": "CRET39",
+      "length": 130,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 40,
+      "query_id": "CRET40",
+      "length": 132,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 41,
+      "query_id": "CRET41",
+      "length": 135,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 42,
+      "query_id": "CRET42",
+      "length": 140,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 43,
+      "query_id": "CRET43",
+      "length": 141,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 44,
+      "query_id": "CRET44",
+      "length": 143,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 45,
+      "query_id": "CRET45",
+      "length": 147,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 46,
+      "query_id": "CRET46",
+      "length": 147,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 47,
+      "query_id": "CRET47",
+      "length": 152,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 48,
+      "query_id": "CRET48",
+      "length": 154,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 49,
+      "query_id": "CRET49",
+      "length": 161,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 50,
+      "query_id": "CRET50",
+      "length": 167,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 51,
+      "query_id": "CRET51",
+      "length": 168,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 52,
+      "query_id": "CRET52",
+      "length": 177,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 53,
+      "query_id": "CRET53",
+      "length": 177,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 54,
+      "query_id": "CRET54",
+      "length": 195,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 55,
+      "query_id": "CRET55",
+      "length": 204,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 56,
+      "query_id": "CRET56",
+      "length": 249,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 57,
+      "query_id": "CRET57",
+      "length": 649,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 58,
+      "query_id": "CRET58",
+      "length": 1177,
+      "role": "confirm_ret",
+      "unseen": true
+    },
+    {
+      "idx": 59,
+      "query_id": "CRET59",
+      "length": 1365,
+      "role": "confirm_ret",
+      "unseen": true
+    }
+  ]
+}

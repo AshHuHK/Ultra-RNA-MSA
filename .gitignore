@@ -11,6 +11,8 @@ dist/
 # Compiled binaries
 rmsa-opt/bin/
 rmsa-opt/fast_resdb2a3m/fast_resdb2a3m
+rmsa-opt/fast_rmsa_io/fast_rmsa_io_v2
+rmsa-opt/fast_rmsa_io/append_w2
 infernal-gpu-opt/infernal_gpu/bin/
 infernal-gpu-opt/bin_*/
 

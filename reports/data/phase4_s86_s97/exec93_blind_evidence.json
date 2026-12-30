@@ -1,0 +1,131 @@
+{
+ "arms": {
+  "confirm_ret": {
+   "n": 60,
+   "repeat": {
+    "S_opt": {
+     "first_S_opt": {
+      "msas": 180,
+      "all": 180
+     },
+     "warm_ab_S_opt": {
+      "msas": 180,
+      "all": 180
+     },
+     "warm_ba_S_opt": {
+      "msas": 180,
+      "all": 180
+     }
+    },
+    "W2": {
+     "first_W2": {
+      "msas": 180,
+      "all": 180,
+      "prefix": 180,
+      "prefix_all": 180,
+      "cap100": 180,
+      "cap100_all": 180
+     },
+     "warm_ab_W2": {
+      "msas": 180,
+      "all": 180,
+      "prefix": 180,
+      "prefix_all": 180,
+      "cap100": 180,
+      "cap100_all": 180
+     },
+     "warm_ba_W2": {
+      "msas": 180,
+      "all": 180,
+      "prefix": 180,
+      "prefix_all": 180,
+      "cap100": 180,
+      "cap100_all": 180
+     }
+    }
+   },
+   "reference": {
+    "S_opt": "run1/confirm_ret/warm_ab_S_opt",
+    "W2": "run1/confirm_ret/warm_ab_W2"
+   },
+   "early": 10,
+   "updates": 37,
+   "rescores": 35,
+   "zero_count": {
+    "S_opt": 0,
+    "msas": 0,
+    "cap100": 0
+   }
+  },
+  "panel_3d": {
+   "n": 12,
+   "repeat": {
+    "S_opt": {
+     "ab_S_opt": {
+      "msas": 36,
+      "all": 36
+     },
+     "ba_S_opt": {
+      "msas": 36,
+      "all": 36
+     }
+    },
+    "W2": {
+     "ab_W2": {
+      "msas": 36,
+      "all": 36,
+      "prefix": 36,
+      "prefix_all": 36,
+      "cap100": 36,
+      "cap100_all": 36
+     },
+     "ba_W2": {
+      "msas": 36,
+      "all": 36,
+      "prefix": 36,
+      "prefix_all": 36,
+      "cap100": 36,
+      "cap100_all": 36
+     }
+    }
+   },
+   "reference": {
+    "S_opt": "run1/panel_3d/ab_S_opt",
+    "W2": "run1/panel_3d/ab_W2"
+   },
+   "early": 1,
+   "updates": 2,
+   "rescores": 2,
+   "zero_count": {
+    "S_opt": 3,
+    "msas": 3,
+    "cap100": 3
+   }
+  }
+ },
+ "warm": {
+  "S_opt": 115.18520320393145,
+  "W2": 111.84938876330853,
+  "ratio": 0.9710395576182039,
+  "W_minus_S_s": -3.3358144406229258,
+  "speed_pass": true
+ },
+ "memory": {
+  "server_anon_gib": 0.5291252136230469,
+  "file_gib": 17.3064546585083,
+  "hwm_gib": 17.856494903564453,
+  "client_peak_gib": 4.724445343017578,
+  "cgroup_gib": 73.807,
+  "client_plus_anon_gib": 5.253547668457031,
+  "pass": true
+ },
+ "errors": [],
+ "files": 4896,
+ "prefix_checks": 612,
+ "exact": true,
+ "quality": "Sealed for independent AGY assessment. Not evaluated by the search runner.",
+ "lease": "run1",
+ "keeper_mib": 12992,
+ "service_startup": 28.520452309399843,
+ "preregister_sha": "a43c017c65335c0abf7293db5e18263250d8cc33e0392d8637a21b34f830c2e7"
+}
