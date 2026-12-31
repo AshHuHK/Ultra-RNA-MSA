@@ -1,0 +1,81 @@
+{
+  "snapshot_utc": "2026-12-31 00:59:25 UTC",
+  "source_commit": "ceccc567df0bedc9a315489fe8aa0ed1ea1c3db5",
+  "riboseek_commit": "b33c5c3c1b64d751c771c7f1cfd01fbc80e0b907",
+  "riboseek_binary_sha256": "e77b64a76f1cf6a272fc48b717862e736ce3054748e70fc72e3662d6bff16988",
+  "batches": 67,
+  "by_panel": {
+    "short": 18,
+    "dev": 31,
+    "decoy": 15,
+    "long": 3
+  },
+  "database": [
+    {
+      "source": "af3_nt_rna",
+      "bytes": 80977012680,
+      "records": 37105891,
+      "bases": 76752808514
+    },
+    {
+      "source": "rfam",
+      "bytes": 2456427218,
+      "records": 10164232,
+      "bases": 1229861245
+    },
+    {
+      "source": "rnacentral",
+      "bytes": 31332102102,
+      "records": 40270776,
+      "bases": 30202523945
+    }
+  ],
+  "initial_B": {
+    "queries": 23,
+    "seconds": 369.06124064698815,
+    "with_startup_s": 396.3832239471376,
+    "stages": {
+      "ungappedprefilter": 3,
+      "rnaalign": 3,
+      "offsetalignment": 3,
+      "result2profile": 2
+    },
+    "lost_nonempty_queries": 11,
+    "accessions_on_lost_queries": {
+      "query_accession_pairs": 334,
+      "matched_in_headers": 214,
+      "matched_in_candidates": 5
+    },
+    "nf_change": {
+      "lower": 21,
+      "tied": 2,
+      "higher": 0
+    }
+  },
+  "cache_audits": {
+    "T02_reuse": {
+      "total_strands": 30,
+      "reused_strands": 28,
+      "searched_strands": 2,
+      "reference": "T01_full",
+      "num_queries": 15,
+      "a3m_equal": 15,
+      "hits_equal": true,
+      "aln_equal": true,
+      "aln_index_equal": true,
+      "identical": true
+    },
+    "T03_reuse": {
+      "total_strands": 30,
+      "reused_strands": 28,
+      "searched_strands": 2,
+      "reference": "T04_full",
+      "num_queries": 15,
+      "a3m_equal": 15,
+      "hits_equal": true,
+      "aln_equal": true,
+      "aln_index_equal": true,
+      "identical": true
+    }
+  }
+}

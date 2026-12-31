@@ -2,6 +2,10 @@
 
 Unified high-performance RNA Multiple Sequence Alignment engine (`ultra-rmsa` Python orchestrator + AVX-512 C / CUDA kernels + length-guarded `Linclust-90` GPU database) replacing legacy Perl `rMSA.pl`.
 
+**2026-12-31 · Database B development benchmark** · [English report](reports/B_DATABASE_20261231.md) · [中文报告](reports/B_DATABASE_20261231.zh-CN.md) · [Results](reports/data/b_20261231/)
+
+On 87.54 million input records from AF3 nt_rna, Rfam and RNAcentral, two full scans plus candidate rescoring and HMM verification cut mean batch time by **14.42%** on 24 development families. Separately, the highest full-list recall reached **92.34%**. The gain disappeared at matched output counts. Short-query coverage remains a limitation. The production default is unchanged.
+
 ## Headline Results
 
 Evaluated on `1× NVIDIA H800 80GB` + `24-core AVX-512 CPU` across controlled DEV benchmarks (`500 MB` slice), full-scale **AF3 production databases (`28.92M` sequences / `27.31 GB`)**, and **zero-leakage post-2021 experimental RNA 3D folding (`Protenix-v2 464M`, cutoff `2021-09-30`)**:

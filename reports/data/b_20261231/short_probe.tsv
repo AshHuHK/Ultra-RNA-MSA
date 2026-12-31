@@ -1,0 +1,3 @@
+database	queries	strict_nonempty	strict_intervals	strict_cov80	B_empty_queries	strict_intervals_on_B_empty
+rfam	15	1	292	220	13	0
+rnacentral	15	2	365	360	13	0

@@ -1,0 +1,7 @@
+panel	arm	queries	nonempty	nonempty_cov80	total_hits	total_cov80	median_hits	median_cov80	median_nf	median_nf_cov80	median_nf_300
+all	historical_rMSA_fast1	23	21	20	30772	7120	39.0	30.0	2.722107	1.001388	1.767289
+all	direct_B	23	10	8	23724	2797	0.0	0.0	0.158114	0.125	0.147571
+short	historical_rMSA_fast1	15	13	12	6433	5233	14.0	7.0	1.202083	0.875	1.202083
+short	direct_B	15	2	2	3053	2584	0.0	0.0	0.109764	0.109764	0.109764
+long	historical_rMSA_fast1	8	8	8	24339	1887	2496.0	205.5	42.9467415	5.8640355	5.643685
+long	direct_B	8	8	6	20671	213	2838.5	33.5	3.771302	0.781267	1.6698865
